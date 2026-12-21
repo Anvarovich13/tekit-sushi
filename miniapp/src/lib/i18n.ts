@@ -139,6 +139,7 @@ export const T = {
     aFulSlot: 'Olib ketish: slot qadami (daqiqa, \u22655)',
     aFulDays: 'Olib ketish: jadval gorizontali (kun)',
     aFulEta: 'Yetkazib berish: taxminiy vaqt (daqiqa)',
+    aFulFreeSum: "Bepul yetkazish: summa chegarasi (so'm, bo'sh = 200 000)",
     aFulSave: 'Saqlash', aFulSaved: 'Saqlandi', aFulSaving: 'Saqlanmoqda\u2026',
     aPayTitle: 'Toʻlov · Multicard', aPayHint: 'Kalitlar Coolify env oʻzgaruvchilarida. Multicard kabinetida callback URL roʻyxatdan oʻtkazilishi kerak.', aPayProvider: 'Provayder', aPayStatus: 'Holat', aPayOn: 'Sozlangan', aPayOff: 'Kalitlar yoʻq', aPayManual: 'Naqd / qoʻlda', aPayManualOn: 'Qoʻlda rejim', aPayApi: 'API manzil', aPayStore: 'Doʻkon ID', aPayCallback: 'Callback URL', aPayReturn: 'Qaytish URL', aPayCopy: 'Nusxalash',
 
@@ -280,6 +281,7 @@ export const T = {
     aFulSlot: 'Самовывоз: шаг слота (мин, \u22655)',
     aFulDays: 'Самовывоз: горизонт расписания (дней)',
     aFulEta: 'Доставка: примерное время (мин)',
+    aFulFreeSum: 'Бесплатная доставка: порог суммы (сум, пусто = 200 000)',
     aFulSave: 'Сохранить', aFulSaved: 'Сохранено', aFulSaving: 'Сохранение…',
     aPayTitle: 'Оплата · Multicard', aPayHint: 'Ключи задаются в переменных окружения Coolify. Callback URL нужно зарегистрировать в кабинете Multicard.', aPayProvider: 'Провайдер', aPayStatus: 'Статус', aPayOn: 'Настроено', aPayOff: 'Ключи не заданы', aPayManual: 'Наличные / вручную', aPayManualOn: 'Ручной режим', aPayApi: 'API адрес', aPayStore: 'ID магазина', aPayCallback: 'Callback URL', aPayReturn: 'URL возврата', aPayCopy: 'Копировать',
 
@@ -421,6 +423,7 @@ export const T = {
     aFulSlot: 'Pickup: slot step (min, \u22655)',
     aFulDays: 'Pickup: schedule horizon (days)',
     aFulEta: 'Delivery: approximate time (min)',
+    aFulFreeSum: 'Free delivery: subtotal threshold (UZS, empty = 200,000)',
     aFulSave: 'Save', aFulSaved: 'Saved', aFulSaving: 'Saving…',
     aPayTitle: 'Payments · Multicard', aPayHint: 'Keys live in Coolify environment variables. The callback URL must be registered in the Multicard dashboard.', aPayProvider: 'Provider', aPayStatus: 'Status', aPayOn: 'Configured', aPayOff: 'Keys missing', aPayManual: 'Cash / manual', aPayManualOn: 'Manual mode', aPayApi: 'API host', aPayStore: 'Store ID', aPayCallback: 'Callback URL', aPayReturn: 'Return URL', aPayCopy: 'Copy',
 

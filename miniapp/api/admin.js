@@ -367,7 +367,7 @@ export default async (req, res) => {
         return res.status(200).json({ ok: true, cats, items });
       }
       if (action === 'settings') {
-        const keys = ['pickup_prep_minutes', 'pickup_slot_minutes', 'pickup_days_ahead', 'delivery_eta_minutes'];
+        const keys = ['pickup_prep_minutes', 'pickup_slot_minutes', 'pickup_days_ahead', 'delivery_eta_minutes', 'delivery_free_threshold'];
         const r = await P.query(`SELECT key, value FROM settings WHERE key = ANY($1)`, [keys]);
         const map = Object.fromEntries(r.rows.map(x => [x.key, x.value]));
         // To'lov konfiguratsiyasi faqat O'QISH uchun: kalitlar Coolify env'da yashaydi,
@@ -435,7 +435,7 @@ export default async (req, res) => {
 
       // ---- fulfillment sozlamalari (olib ketish jadvali, ETA) ----
       if (act === 'settings') {
-        const keys = ['pickup_prep_minutes', 'pickup_slot_minutes', 'pickup_days_ahead', 'delivery_eta_minutes'];
+        const keys = ['pickup_prep_minutes', 'pickup_slot_minutes', 'pickup_days_ahead', 'delivery_eta_minutes', 'delivery_free_threshold'];
         const val = b.settings || {};
         for (const k of keys) {
           if (!(k in val)) continue;

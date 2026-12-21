@@ -48,14 +48,16 @@ async function quoteHandler(req, res) {
   const hasCoords = Number.isFinite(lat) && Number.isFinite(lon);
 
   let eta_minutes = null;
+  let threshold = Number(process.env.DELIVERY_FREE_THRESHOLD || 200000);
   try {
     const qpool = getPool();
     if (qpool) {
-      eta_minutes = deliveryCfgFrom(await readSettings(qpool), process.env).eta_minutes;
+      const cfg = deliveryCfgFrom(await readSettings(qpool), process.env);
+      eta_minutes = cfg.eta_minutes;
+      // Bepul yetkazish chegarasi admin panel'dan o'qiladi (env faqat zaxira).
+      threshold = cfg.threshold;
     }
-  } catch { /* DB yo'q — eta null qoladi */ }
-
-  const threshold = Number(process.env.DELIVERY_FREE_THRESHOLD || 200000);
+  } catch { /* DB yo'q — eta null, chegara env'dan qoladi */ }
   if (subtotal >= threshold) {
     return res.status(200).json({ ok: true, free: true, fee: 0, threshold, coverage: hasCoords ? 'ok' : 'unknown', eta_minutes });
   }

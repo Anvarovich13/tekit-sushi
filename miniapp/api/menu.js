@@ -230,7 +230,15 @@ export default async (req, res) => {
     // ingredientlar bo'lgan guruhlar).
     const haveCats = new Set(items.map((r) => r.cat));
     const catsOut = cats.filter((c) => haveCats.has(c.slug));
-    return res.status(200).json({ ok: true, delivery: { fee: Number(process.env.DELIVERY_FEE ?? 0), threshold: Number(process.env.DELIVERY_FREE_THRESHOLD || 200000) }, ...(syncInfo ? { sync: syncInfo } : {}), cats: catsOut, items });
+    // Bepul yetkazish chegarasi: admin panel sozlamasi birinchi o'rinda,
+    // DB yoki sozlama yo'q bo'lsa env yoki 200 000 so'm ishlaydi.
+    let freeThreshold = Number(process.env.DELIVERY_FREE_THRESHOLD || 200000);
+    try {
+      const sr = await getPool().query("SELECT value FROM settings WHERE key = 'delivery_free_threshold'");
+      const sv = Number(sr.rows[0] && sr.rows[0].value);
+      if (Number.isFinite(sv) && sv > 0) freeThreshold = sv;
+    } catch (se) { /* DB yo'q — env'dagi qiymat ishlaydi */ }
+    return res.status(200).json({ ok: true, delivery: { fee: Number(process.env.DELIVERY_FEE ?? 0), threshold: freeThreshold }, ...(syncInfo ? { sync: syncInfo } : {}), cats: catsOut, items });
   } catch (e) {
     console.error('menu error', e);
     return res.status(500).json({ ok: false, error: 'Server xatosi' });

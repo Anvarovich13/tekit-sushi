@@ -323,7 +323,14 @@ export default async (req, res) => {
     // Yetkazib berish narxi: 200 000 so'mdan yuqorida bepul, pastida Millennium/Noor API (yoki standart narx)
     let deliveryFee = 0;
     if (o.delivery_type === 'delivery') {
-      const threshold = Number(process.env.DELIVERY_FREE_THRESHOLD || 200000);
+      // Bepul yetkazish chegarasi: admin panel sozlamasi (settings jadvali)
+      // birinchi o'rin oladi, bo'sh bo'lsa env yoki 200 000 so'm ishlaydi.
+      let threshold = Number(process.env.DELIVERY_FREE_THRESHOLD || 200000);
+      try {
+        const sr = await getPool().query("SELECT value FROM settings WHERE key = 'delivery_free_threshold'");
+        const sv = Number(sr.rows[0] && sr.rows[0].value);
+        if (Number.isFinite(sv) && sv > 0) threshold = sv;
+      } catch (se) { /* DB yo'q — env'dagi qiymat ishlaydi */ }
       if (finalTotal < threshold) {
         try {
           const q = await quoteDelivery({ address: o.address || '', subtotal: finalTotal, ...(o.lat != null ? { lat: o.lat, lon: o.lon } : {}) });

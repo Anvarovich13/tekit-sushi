@@ -291,6 +291,7 @@ const FF_KEYS = [
   { k: 'pickup_slot_minutes', label: 'aFulSlot' },
   { k: 'pickup_days_ahead', label: 'aFulDays' },
   { k: 'delivery_eta_minutes', label: 'aFulEta' },
+  { k: 'delivery_free_threshold', label: 'aFulFreeSum' },
 ] as const
 
 function SettingsSection() {

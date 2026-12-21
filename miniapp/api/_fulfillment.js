@@ -66,12 +66,21 @@ export function pickupCfgFrom(settings) {
   return Object.keys(cfg).length ? cfg : null
 }
 
+// Bepul yetkazish chegarasi: admin panel'da yozilgan summa (settings
+// jadvali, 'delivery_free_threshold') birinchi o'rin oladi; yozilmagan
+// bo'lsa DELIVERY_FREE_THRESHOLD env'i, u ham bo'lmasa 200 000 so'm.
+export function deliveryThreshold(settings, env) {
+  const fromDb = Number(settings && settings.delivery_free_threshold);
+  const fromEnv = Number(env.DELIVERY_FREE_THRESHOLD || 200000);
+  return Math.max(0, Number.isFinite(fromDb) && fromDb > 0 ? fromDb : fromEnv);
+}
+
 export function deliveryCfgFrom(settings, env) {
   const eta = Number(settings.delivery_eta_minutes)
   return {
     // Tasdiqlangan biznes fakti (2026-11-10): Toshkent bo'ylab yetkazib berish BEPUL.
     fee: Math.max(0, Number(env.DELIVERY_FEE ?? 0)),
-    threshold: Math.max(0, Number(env.DELIVERY_FREE_THRESHOLD || 200000)),
+    threshold: deliveryThreshold(settings, env),
     eta_minutes: Number.isFinite(eta) && eta > 0 ? Math.round(eta) : null,
   }
 }
