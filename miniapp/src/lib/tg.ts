@@ -88,8 +88,11 @@ export function initTelegram() {
   try { applyTheme(resolveTheme()) } catch {}
   try { initThemeWatch() } catch {}
   disableTgVerticalSwipes()
-  // To'liq ekran faqat telefonda: desktop Telegramda oyna butun ekranni egallab olmasin
-  if (TGA.platform === 'ios' || TGA.platform === 'android') requestTgFullscreen()
+  // To'liq ekran: BARCHA platformalarda so'raladi (qaror 2026-12-22: Mac
+  // Telegram Desktop ham to'liq ekranda ochilsin). tgFullscreenAllowed() eski
+  // klientlarni o'zi o'tkazib yuboradi: requestFullscreen bo'lmasa jim qoladi
+  // (expand() allaqachon chaqirilgan, oyna oddiy holatida ishlaydi).
+  requestTgFullscreen()
   // Birinchi bo'yoqdan oldin xrom rangi: header joriy mavzuning rangida ko'rinadi
   try {
     if ((TGA.platform === 'ios' || TGA.platform === 'android') && tgVersionAtLeast(6, 1)) {
@@ -112,23 +115,26 @@ export function initTelegram() {
   const mobile = platform === 'ios' || platform === 'android'
   // requestFullscreen so'raldi, lekin fullscreenChanged hali kelmagan: birinchi
   // kadrda sarlavha Telegram tugmalari ostida chiqib, keyin sakrab tushmasin.
-  let pendingFull = mobile && tgFullscreenAllowed()
+  // requestFullscreen endi desktopda ham so'raladi: fullscreenChanged kelmaguncha
+  // desktop ham taxminiy inset bilan ishlaydi (sakrash bo'lmasin).
+  let pendingFull = tgFullscreenAllowed()
   const px = (v: any) => Math.max(0, Math.round(Number(v) || 0))
   const applyInsets = () => {
     const st = document.documentElement.style
     st.setProperty('--tg-extra', '0px')
-    if (!mobile) {
-      // Desktop Telegram / oddiy brauzer: Telegram insetlari yo'q,
-      // CSS tomonda env(safe-area-inset-*) o'zi ishlaydi.
+    const sa = (TGA as any).safeAreaInset
+    const cs = (TGA as any).contentSafeAreaInset
+    const full = !!(TGA as any).isFullscreen || pendingFull
+    if (!mobile && !full) {
+      // Desktop Telegram / oddiy brauzer, ODDIY oyna: Telegram insetlari yo'q,
+      // CSS tomonda env(safe-area-inset-*) o'zi ishlaydi. To'liq ekranda esa
+      // desktopda ham Telegram tugmalari webview USTIDA turadi — insetlar kerak.
       st.removeProperty('--tg-csa-top')
       st.removeProperty('--tg-csa-bottom')
       st.setProperty('--hdr-title-top', '0px')
       st.setProperty('--tg-ctl-side', '0px')
       return
     }
-    const sa = (TGA as any).safeAreaInset
-    const cs = (TGA as any).contentSafeAreaInset
-    const full = !!(TGA as any).isFullscreen || pendingFull
     let devTop = px(sa?.top), ctlTop = px(cs?.top)
     let bottom = px(sa?.bottom) + px(cs?.bottom)
     if (full && devTop + ctlTop === 0) {

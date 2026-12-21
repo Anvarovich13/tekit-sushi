@@ -247,7 +247,11 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
   const input = "w-full bg-[var(--panel)] border border-navy-line rounded-xl px-3.5 py-3 text-[14px] font-medium outline-none focus:border-navy focus:ring-2 focus:ring-navy/10 placeholder:text-[var(--mut2)]"
 
   return (
-    <div className={panel ? 'pb-6' : 'pb-28'}>
+    <div className={panel ? 'pb-6' : 'pb-[calc(104px+var(--sab))] lg:pb-28'}>
+      {/* Sahifa tagida pastki navbar uchun joy: tasdiqlash tugmasi navnar
+          (62px pill, pastdan 10px + --sab) ostida qolib qolmasligi kerak.
+          --sab Android navigatsiya panelini ham oladi; lg+ (desktop)da navbar
+          yo'q, oddiy pb-28 yetarli. */}
       {/* Buyurtma yuborilayotganda umumiy yuklanish ekrani (ikki marta bosishdan ham saqlaydi) */}
       {busy && <LoadingScreen />}
       {!panel && <TopBar title={t.checkout} />}

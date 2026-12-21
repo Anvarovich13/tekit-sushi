@@ -1,7 +1,7 @@
 import React from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useStore } from '../../lib/store'
-import { tgUser, hasNativeBack, haptic, isTelegramDesktop } from "../../lib/tg"
+import { tgUser, hasNativeBack, haptic } from "../../lib/tg"
 import { setPageBack, goBackOr } from "../../lib/backstack"
 import { setCartPanelOpen, setOrdersPanelOpen, setProfilePanelOpen } from '../../lib/panels'
 import { peekMetrics, measureHdr, animateHdr, note } from '../../lib/navtrack'
@@ -27,14 +27,17 @@ function hiName(t: any, user: { name?: string } | null) {
   return `${g}, ${user?.name || tgUser()?.first_name || t.greetGuest}!`
 }
 
-/* Keng ekran (lg+): desktop sahifalarida ham ishlatiladi (Home'dagi
-   useIsDesktop bilan bir xil breakpoint). Telegram Desktopda doim desktop. */
+/* Keng ekran (lg+): YAGONA qoida — faqat oyna kengligiga qaraydi (Home'dagi
+   useWideScreen va ui.tsx'dagi useIsDesktop bilan bir xil). Qaror 2026-12-22:
+   Telegram Desktopda platformaga qarab MAJBUR desktop qilish BEKOR qilindi —
+   tor oynada desktop header pill tugmalari + mobil pastki navbar birga
+   chiqib "aralash" ko'rinish berardi. Endi tor oynada yaxlit mobil UI,
+   keng/to'liq ekran oynada yaxlit desktop UI (fullscreen tg.ts'da so'raladi). */
 function useWide() {
-  const [w, setW] = React.useState(() => typeof window !== 'undefined' && (isTelegramDesktop() || window.matchMedia('(min-width:1024px)').matches))
+  const [w, setW] = React.useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width:1024px)').matches)
   React.useEffect(() => {
-    if (isTelegramDesktop()) { setW(true); return }
     const m = window.matchMedia('(min-width:1024px)')
-    const f = () => setW(isTelegramDesktop() || m.matches)
+    const f = () => setW(m.matches)
     f()
     m.addEventListener ? m.addEventListener('change', f) : m.addListener(f)
     return () => { m.removeEventListener ? m.removeEventListener('change', f) : m.removeListener(f) }
