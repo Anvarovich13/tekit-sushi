@@ -1,56 +1,25 @@
 import React from 'react'
 import { useStore } from '../../lib/store'
-import { AdminTopBar, Btn, Field, Toggle, inputCls, useAdmin } from './common'
-import { haptic } from '../../lib/tg'
+import { AdminTopBar, useAdmin } from './common'
 
 export default function AdminPromos() {
   return <Body />
 }
 
+// Promokodlar endi FAQQAT iikoWeb'da boshqariladi (iiko -> Chegirmalar).
+// Bu ekran faqat KO'RISH uchun: qo'shish/tahrirlash tugmalari olib tashlandi,
+// iiko'dagi chegirmalar sinxronda promos jadvaliga o'z ko'chib keladi
+// (api/_iiko.js -> syncPromosFromIiko).
 function Body() {
-  const { t, showToast } = useStore()
+  const { t } = useStore()
   const a = useAdmin()
   const promos: any[] = a.data?.promos || []
-  const [code, setCode] = React.useState('')
-  const [pct, setPct] = React.useState('')
-  const [busy, setBusy] = React.useState(false)
-
-  async function add() {
-    if (busy || !code.trim()) return
-    setBusy(true)
-    try {
-      const r = await fetch('/api/admin', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', ...a.h() },
-        body: JSON.stringify({ action: 'promo_add', code, percent: Number(pct) }),
-      })
-      const j = await r.json().catch(() => null)
-      if (r.ok && j?.ok) { showToast(t.aSavedA); haptic('success'); setCode(''); setPct(''); a.refresh() }
-      else { showToast(j?.error || t.orderFail); haptic('error') }
-    } catch { showToast(t.orderFail) }
-    setBusy(false)
-  }
-
-  async function toggle(codeV: string) {
-    a.update({ promos: promos.map(p => p.code === codeV ? { ...p, active: !p.active } : p) })
-    const r = await fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json', ...a.h() }, body: JSON.stringify({ action: 'promo_toggle', code: codeV }) })
-    if (!r.ok) { a.refresh(); haptic('error') } else haptic()
-  }
-
-  async function del(codeV: string) {
-    const r = await fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json', ...a.h() }, body: JSON.stringify({ action: 'promo_del', code: codeV }) })
-    if (r.ok) { a.update({ promos: promos.filter(p => p.code !== codeV) }); haptic('medium') } else haptic('error')
-  }
-
   return (
     <div className="pb-28">
       <AdminTopBar title={t.aTabP} />
       <div className="px-4 mt-4">
-        <div className="bg-[var(--panel)] border border-navy-line rounded-[20px] p-4">
-          <div className="grid grid-cols-[1fr_88px] gap-2.5">
-            <Field label={t.promo}><input value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="TEKIT10" className={`${inputCls} font-mono font-bold tracking-wider`} /></Field>
-            <Field label="%"><input value={pct} onChange={e => setPct(e.target.value.replace(/\D/g, ''))} inputMode="numeric" className={`${inputCls} text-center`} /></Field>
-          </div>
-          <div className="mt-3"><Btn onClick={add} disabled={busy || !code.trim() || !pct}>+ {t.aAddItem}</Btn></div>
+        <div className="bg-[var(--panel)] border border-navy-line rounded-[20px] p-4 text-[13px] font-semibold text-[var(--mut)] leading-snug">
+          {t.aPromoIiko}
         </div>
       </div>
       <div className="px-4 mt-3 space-y-2">
@@ -64,10 +33,6 @@ function Body() {
                 <div className="text-[14.5px] font-extrabold font-mono tracking-wider">{p.code}</div>
                 <div className="text-[12px] font-bold text-[var(--mut)]">−{p.percent}% · {p.active ? t.aActiveA : t.aHidden}</div>
               </div>
-              <Toggle on={!!p.active} onChange={() => toggle(p.code)} />
-              <button onClick={() => del(p.code)} className="press w-9 h-9 rounded-xl bg-[rgba(239,68,68,.12)] grid place-items-center active:scale-90 transition-transform">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#DC2626" strokeWidth="2.2" strokeLinecap="round"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" /></svg>
-              </button>
             </article>
           ))}
       </div>

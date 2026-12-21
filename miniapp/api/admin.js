@@ -658,26 +658,13 @@ export default async (req, res) => {
       }
 
       // ---- promos ----
-      if (act === 'promo_add') {
-        const code = str(b.code, 30).toUpperCase().replace(/\s+/g, '');
-        const percent = Math.min(90, Math.max(1, Math.round(num(b.percent, 0))));
-        if (!code || percent <= 0) return res.status(400).json({ ok: false, error: 'kod yoki foiz' });
-        const ex = await P.query('SELECT 1 FROM promos WHERE code = $1', [code]);
-        if (ex.rows.length) return res.status(400).json({ ok: false, error: 'kod bor' });
-        await P.query('INSERT INTO promos (code, percent, active) VALUES ($1,$2,true)', [code, percent]);
-        return res.status(200).json({ ok: true, code });
-      }
-      if (act === 'promo_toggle') {
-        const code = str(b.code, 30).toUpperCase();
-        const r = await P.query('UPDATE promos SET active = NOT active WHERE code = $1 RETURNING code, active', [code]);
-        if (!r.rows.length) return res.status(404).json({ ok: false, error: 'topilmadi' });
-        return res.status(200).json({ ok: true, promo: r.rows[0] });
-      }
-      if (act === 'promo_del') {
-        const code = str(b.code, 30).toUpperCase();
-        const r = await P.query('DELETE FROM promos WHERE code = $1 RETURNING code', [code]);
-        if (!r.rows.length) return res.status(404).json({ ok: false, error: 'topilmadi' });
-        return res.status(200).json({ ok: true });
+      // Promokodlar endi FAQQAT iikoWeb'da boshqariladi (iiko -> Chegirmalar):
+      // sinxron ularni promos jadvaliga o'zi ko'chiradi (api/_iiko.js ->
+      // syncPromosFromIiko). Bu yerdan qo'shish/yoqish/o'chirish ataylab
+      // o'chirilgan, chunki promokodlarni boshqa joyda yaratish iiko bilan
+      // ziddiyatga olib keladi.
+      if (act === 'promo_add' || act === 'promo_toggle' || act === 'promo_del') {
+        return res.status(400).json({ ok: false, error: 'Promokodlar iikoWeb da boshqariladi' });
       }
 
       // ---- coinlar: admin qo'l bilan berish/yechish ----

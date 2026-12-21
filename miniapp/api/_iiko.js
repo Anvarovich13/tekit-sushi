@@ -560,6 +560,8 @@ export async function syncMenu(pool, { activate = true } = {}) {
       ? `iiko ${products.length} ta mahsulot qaytardi, ammo savatga o'tmadi. type qiymatlari: ` + Object.entries(typeCounts || {}).map(([k, v]) => `${k}=${v}`).join(', ')
       : `iiko bo'sh katalog qaytardi (ig:${emShape ? emShape.ig : '?'} cat:${emShape ? emShape.cy : '?'}; kalitlar: ${emShape ? emShape.keys : 'yo\u2019q'}; guruhlar: ${emShape ? emShape.grp : '?'}; elementlar: ${emShape ? emShape.its : '?'}; IG: ${emShape ? emShape.sampleIG : '?'}; CAT: ${emShape ? emShape.sampleCat : '?'})`;
   }
+  // Promokodlar iiko'dan avtomatik: har sinxron iiko chegirmalarini olib kelamiz.
+  try { await syncPromosFromIiko(pool); } catch (e) { console.error('iiko promos sync', e && e.message); }
   return [summary];
 }
 
@@ -600,6 +602,46 @@ async function promoDiscountTypeId(orgId, token) {
     return null;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Promokodlar endi FAQQAT iiko'da boshqariladi (iikoWeb -> Chegirmalar).
+// Har menyu sinxronida /api/1/discounts javobini promos jadvaliga ko'chiramiz:
+// iiko'da yangi chegirma = yangi promokod, foizi o'zgarsa yangilanadi.
+// Hozircha iiko'da chegirmalar yo'q (ro'yxat bo'sh), shuning uchun bu no-op.
+// Eski, appda yaratilgan yozuvlarni sinxron ATAYLAB o'chirmaymiz: ular
+// iiko'da mos chegirma yaratilgach bazadan qo'lda tozalanadi.
+// ---------------------------------------------------------------------------
+export async function syncPromosFromIiko(pool) {
+  if (!pool) return 0;
+  // Sinxron ikkala restoran org id bilan ishlaydi (buyurtma yuborishdagi xarita bilan bir xil).
+  const orgs = Object.values(BRANCH_TO_ORG).filter(Boolean);
+  if (!orgs.length) return 0;
+  let token = null;
+  try { token = await getToken(); } catch (e) { console.error('iiko promos token', e && e.message); return 0; }
+  let n = 0;
+  for (const orgId of orgs) {
+    try {
+      const rr = await raw('/api/1/discounts', token, { organizationIds: [orgId] });
+      const list = (rr.data && (rr.data.discounts || rr.data)) || [];
+      for (const d of Array.isArray(list) ? list : []) {
+        // iiko chegirmasida foiz maydoni asos bo'ladi; foizsiz (faqat qattiq
+        // summa) chegirmalar promokod sifatida ko'chirilmaydi.
+        const percent = Math.round(Number(d && (d.percent ?? d.percentValue ?? d.sumPercent) ?? NaN));
+        const name = String((d && d.name) || '').trim();
+        if (!name || !(percent > 0 && percent <= 90)) continue;
+        const code = name.toUpperCase().replace(/\s+/g, '').slice(0, 30);
+        await pool.query(
+          `INSERT INTO promos (code, percent, active) VALUES ($1,$2,true)
+           ON CONFLICT (code) DO UPDATE SET percent = EXCLUDED.percent, active = true`,
+          [code, percent]
+        );
+        n++;
+      }
+    } catch (e) { console.error('iiko promos sync', orgId, e && e.message); }
+  }
+  return n;
+}
+
 async function firstTerminalGroup(orgId) {
   const c = tgCache[orgId];
   if (c && c.id && Date.now() - c.at < 5 * 60 * 1000) return c.id;
