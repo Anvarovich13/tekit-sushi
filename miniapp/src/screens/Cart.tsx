@@ -125,6 +125,12 @@ export default function Cart({ variant = 'page', onCheckout }: { variant?: 'page
     return ordered.length ? ordered : all.slice(0, 2)
   }, [lines, products, cats, lang])
   const hasExtras = extras.some(s => s.items.length > 0)
+  /* Ega qarori 2026-12-22 (tuzatish): qo'shilgan sous/ichimlik asosiy
+     ro'yxatda alohida qator sifatida KO'RSATILMAYDI. Ular pastdagi stripdagi
+     kartochkada (+/− bosqich) yashaydi; jami summa va sarlavhadagi songa
+     baribir kiradi (shuning uchun `lines` o'zgarmagan qoladi). */
+  const extraCatIds = new Set(extras.map((s: any) => s.id))
+  const listLines = lines.filter(l => !extraCatIds.has((l as any).cat))
 
   return (
     <div className={panel ? 'pb-4' : 'tk-basket-tone bg-[var(--bg)] pb-[calc(194px+var(--sab))] lg:pb-28'} style={panel ? undefined : { minHeight: '100dvh' }}>
@@ -185,7 +191,7 @@ export default function Cart({ variant = 'page', onCheckout }: { variant?: 'page
           </div>
           <div className={panel ? '' : 'lg:max-w-[1240px] lg:mx-auto lg:flex lg:gap-8 lg:items-start'}>
           <div className={panel ? 'px-4 mt-3 space-y-2.5' : 'px-4 mt-3 space-y-2.5 lg:flex-1 lg:min-w-0 lg:px-0'}>
-            {lines.map(l => (
+            {listLines.map(l => (
               <div key={l.id}
                 className={`flex gap-3 bg-[var(--panel)] border border-navy-line rounded-[18px] p-2.5 ${leaving[l.id] ? 'opacity-0 scale-[.97] -translate-y-1' : ''} motion-safe:transition-[opacity,transform] duration-200`}>
                 <img src={pImg(l) || undefined} alt="" className="w-[76px] h-[76px] rounded-[14px] object-cover bg-navy-soft cursor-pointer"
