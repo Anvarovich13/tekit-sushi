@@ -186,8 +186,9 @@ export default function Onboarding() {
 
       {/* 1-qadam: "Raqam to'g'rimi?" tasdiqlash oynasi */}
       {confirmOpen && (
-        <div className="fixed inset-0 z-[85] bg-[rgba(16,24,33,.45)] grid place-items-center p-6" onClick={() => setConfirmOpen(false)}>
-          <div className="w-full max-w-[340px] bg-[var(--bg2)] rounded-3xl p-5 text-center shadow-2xl anim-up" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[85] bg-[rgba(10,15,24,.62)] grid place-items-center p-6" onClick={() => setConfirmOpen(false)}>
+          /* Tunda --bg2 sahifa foni bilan deyarli bir xil: oyna ko'rinmas bo'lardi. Shuning uchun oyna --panel rangda va chegarma bilan. */
+          <div className="w-full max-w-[340px] bg-[var(--panel)] border border-navy-line rounded-3xl p-5 text-center shadow-2xl anim-up" onClick={(e) => e.stopPropagation()}>
             <div className="text-[16px] font-extrabold text-[var(--ink)]">{t.obConfirmTitle}</div>
             <div className="mt-1.5 text-[18px] font-extrabold tracking-wide text-navy">{fmtPhone(phoneD)}</div>
             <button onClick={() => { setConfirmOpen(false); setOtpOpen(true) }}
