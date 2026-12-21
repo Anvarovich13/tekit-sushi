@@ -152,8 +152,12 @@ export function TopBar({ title, right, flat }: { title?: string; right?: React.R
                   else if (k === 'orders') setOrdersPanelOpen(true)
                   else setProfilePanelOpen(true)
                 }}
+                  aria-label={label}
                   className="press focus-ring flex items-center gap-2 h-11 px-4 rounded-full bg-[var(--hdr-chip)] text-[14px] font-medium uppercase tracking-wide text-white hover:bg-[var(--hdr-chip-hover)] active:scale-[.97] transition-all">
-                  <Ico s={16} />{label}
+                  <Ico s={16} />
+                  {/* Tor keng-rejimda (TG Desktop kichik oyna) yorliq joy olmaydi:
+                      lg+ dan kichikroqda faqat ikoncha; aria-label o'qiydiganlarga. */}
+                  <span className="hidden lg:inline">{label}</span>
                 </button>
               ))}
             </div>

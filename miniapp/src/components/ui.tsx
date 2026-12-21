@@ -449,15 +449,15 @@ export function Header() {
               <div className="justify-self-end flex items-center gap-1.5 shrink-0">
                 <button onClick={() => { haptic(); setProfilePanelOpen(false); setOrdersPanelOpen(false); setCartPanelOpen(true) }}
                   className="press focus-ring flex items-center gap-2 h-11 px-4 rounded-full bg-[var(--hdr-chip)] text-[14.5px] font-medium uppercase tracking-wide text-white hover:bg-[var(--hdr-chip-hover)] active:scale-[.97] transition-all">
-                  <IcBag s={16} />{t.tabCart}
+                  <IcBag s={16} /><span className="hidden lg:inline">{t.tabCart}</span>
                 </button>
                 <button onClick={() => { haptic(); setCartPanelOpen(false); setProfilePanelOpen(false); setOrdersPanelOpen(true) }}
                   className="press focus-ring flex items-center gap-2 h-11 px-4 rounded-full bg-[var(--hdr-chip)] text-[14.5px] font-medium uppercase tracking-wide text-white hover:bg-[var(--hdr-chip-hover)] active:scale-[.97] transition-all">
-                  <IcNavOrders s={16} />{t.tabOrders}
+                  <IcNavOrders s={16} /><span className="hidden lg:inline">{t.tabOrders}</span>
                 </button>
                 <button onClick={() => { haptic(); setCartPanelOpen(false); setOrdersPanelOpen(false); setProfilePanelOpen(true) }}
                   className="press focus-ring flex items-center gap-2 h-11 px-4 rounded-full bg-[var(--hdr-chip)] text-[14.5px] font-medium uppercase tracking-wide text-white hover:bg-[var(--hdr-chip-hover)] active:scale-[.97] transition-all">
-                  <IcUser s={16} />{t.tabProfile}
+                  <IcUser s={16} /><span className="hidden lg:inline">{t.tabProfile}</span>
                 </button>
               </div>
             </div>

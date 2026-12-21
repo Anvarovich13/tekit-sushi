@@ -1,7 +1,7 @@
 import React from 'react'
 import { useStore, pName, inCat, isSpicy, pSearchable, normSearch, type Product } from '../lib/store'
 import { Header, CatalogNav, CityBanner, HeroSlider, ProductCard } from '../components/ui'
-import { haptic } from '../lib/tg'
+import { haptic, isTelegramDesktop } from '../lib/tg'
 
 const SEC = (id: string) => `cat-${id}`
 
@@ -192,10 +192,15 @@ function useCatalogTracking(ids: string[], paused: boolean) {
   return { navRef, active, onSelect, tapSeq }
 }
 
-/* lg+ breakpoint kuzatuvi: sarlavha sticky faqat mobilda, desktopda eskicha */
+/* lg+ breakpoint kuzatuvi: sarlavha sticky faqat mobilda, desktopda eskicha.
+   Telegram Desktopda doim desktop — TopBar va panellar bilan bir xil qoida
+   (isTelegramDesktop). Sababi: TG Desktopning boshlang'ich oynasi tor
+   bo'lsa ham foydalanuvchi desktop ko'rinish kutadi; oynani kengaytirsa
+   matchMedia o'zi yoqadi (macOS'da dastlabki viewport kichik bo'ladi). */
 function useWideScreen() {
-  const [wide, setWide] = React.useState(() => window.matchMedia('(min-width: 1024px)').matches)
+  const [wide, setWide] = React.useState(() => isTelegramDesktop() || window.matchMedia('(min-width: 1024px)').matches)
   React.useEffect(() => {
+    if (isTelegramDesktop()) { setWide(true); return }
     const mq = window.matchMedia('(min-width: 1024px)')
     const fn = (e: MediaQueryListEvent) => setWide(e.matches)
     mq.addEventListener('change', fn)
