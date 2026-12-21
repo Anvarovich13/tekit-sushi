@@ -18,7 +18,7 @@ const ROW_ICON: Record<string, React.ReactNode> = {
 }
 
 export default function Profile({ variant = 'page' }: { variant?: 'page' | 'panel' }) {
-  const { t, lang, setLang, role, user, openOb, ff, cust, setCust, saveUser, showToast, coins } = useStore()
+  const { t, lang, setLang, role, user, openOb, ff, cust, setCust, saveUser, showToast, coins, setCoins } = useStore()
   const kindLabel = (k: string) => (t as any)['coinsKind_' + k] || k
   /* Coin progressi: 20 000 coin chegarasiga (bepul yetkazib berish progressi uslubida) */
   const pct = coins ? Math.min(1, Math.max(0, coins.balance) / 20000) : 0
@@ -187,7 +187,7 @@ export default function Profile({ variant = 'page' }: { variant?: 'page' | 'pane
 
         {cust && !inTg && (
           <button
-            onClick={async () => { await custLogout(); setCust(null); haptic('light') }}
+            onClick={async () => { await custLogout(); setCust(null); setCoins(null); haptic('light') }}
             className="mt-3 w-full bg-[var(--panel)] border border-navy-line rounded-[18px] px-4 py-3.5 flex items-center gap-3.5 active:bg-navy-soft transition-colors"
           >
             <span className="text-[var(--mut2)]"><IcLock s={21} /></span>

@@ -7,7 +7,7 @@
 // Mijoz autentifikatsiyasi: telefon + SMS OTP; sessiya cookie (brauzer yopilganda tugaydi, yangi sessiyada OTP qayta so'raladi).
 // SMS_PROVIDER=mock + SMS_MOCK_ECHO=1 bo'lgagina kod javobda qaytadi (dev_code) — faqat test uchun.
 import { getPool } from './_db.js';
-import { ensureCoinsSchema, COIN_MIN_BALANCE } from './_coins.js';
+import { ensureCoinsSchema, resolveCoinAccount, COIN_MIN_BALANCE } from './_coins.js';
 import { tgUserFrom, cors, rateLimit, failGuard, recordFail } from './_verify.js';
 import { sendSms } from './_sms.js';
 import {
@@ -126,7 +126,27 @@ async function handleCustomer(req, res, type) {
           return res.status(200).json({ ok: true, customer: null });
         }
         await p.query('UPDATE customers SET last_seen_at = now() WHERE phone = $1', [c.phone]);
-        return res.status(200).json({ ok: true, customer: { phone: c.phone, name: r.rows[0].name || null } });
+        /* Coin balansi (telefon sessiyasi): hisob telefon raqam bo'yicha topiladi.
+           Telegram sessiyasidagi bilan bir xil hisob, shuning uchun web'da ham
+           ko'rinadi. Hisob topilmasa coins=null — UI coin blokini ko'rsatmaydi. */
+        let coins = null;
+        try {
+          if (await ensureCoinsSchema()) {
+            const acct = await resolveCoinAccount(p, { phone: c.phone, create: false });
+            if (acct) {
+              const cb = await p.query('SELECT coins_balance FROM bot_users WHERE tg_id = $1', [acct]);
+              const bal = Number(cb.rows[0]?.coins_balance || 0);
+              const hist = await p.query(
+                'SELECT amount, kind, order_id, created_at FROM coin_txs WHERE tg_user_id = $1 ORDER BY id DESC LIMIT 10',
+                [acct]);
+              coins = {
+                balance: bal, can_spend: bal >= COIN_MIN_BALANCE,
+                history: hist.rows.map((x) => ({ amount: Number(x.amount), kind: x.kind, order_id: x.order_id, at: x.created_at })),
+              };
+            }
+          }
+        } catch (ce) { console.error('cust coins', ce?.message); }
+        return res.status(200).json({ ok: true, customer: { phone: c.phone, name: r.rows[0].name || null }, coins });
       } catch (e) { console.error('cust me', e?.message); }
     }
     return res.status(200).json({ ok: true, customer: { phone: c.phone, name: null } });

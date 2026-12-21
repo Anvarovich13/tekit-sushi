@@ -84,6 +84,63 @@ export function ensureCoinsSchema() {
   return ensured;
 }
 
+/* ---- Telefon bo'yicha coin hisobi (web/OTP sessiyalari uchun) ----
+   Web mijoz Telegramsiz kirsadi (telefon + SMS kod). Coinlar esa bot_users
+   jadvalida tg_id kalitida saqlanadi. Yechim: telefon raqamning raqamlari
+   (998XXXXXXXXX, 12 xona) hisob kaliti sifatida ishlatiladi. Bu xavfsiz:
+   real Telegram ID'lar hozircha 10 xonadan oshmaydi (10 mlrd gacha),
+   telefon kaliti esa 998 mlrd dan boshlanadi, to'qnashuv amaliy imkonsiz.
+   earn/spend/refund funksiyalari kalitni faqat qator kaliti sifatida
+   ishlatgani uchun o'zgarishsiz ishlaydi. */
+const PHONE_TG_MIN = 998000000000; // undan katta tg_id = telefon-kalitli sun'iy hisob
+
+/* Telefonni kanonik raqamlarga keltirish: '+998 90 123 45 67' -> '998901234567'. */
+export function phoneDigits(phone) {
+  const d = String(phone || '').replace(/\D/g, '');
+  if (d.length === 12 && d.startsWith('998')) return d;
+  if (d.length === 9) return '998' + d;                                  // 901234567
+  if (d.length === 10 && d.startsWith('8')) return '998' + d.slice(1);   // lokal 8...
+  return d || null;
+}
+
+/* bot_users.phone erkin matn (foydalanuvchi qanday yozgan bo'lsa shunday),
+   shuning uchun solishtirish uchun barcha keng yozuv shakllari. */
+function phoneVariants(dig) {
+  if (!dig) return [];
+  const t9 = dig.length === 12 && dig.startsWith('998') ? dig.slice(3) : dig;
+  const v = [dig, t9];
+  if (t9.length === 9) v.push('8' + t9);
+  return [...new Set(v)];
+}
+
+/* Coin hisobini topish: tg_id borsa o'sha qator; aks holda telefon bo'yicha —
+   1) sun'iy telefon-kalitli qator, 2) phone ustuni mos keladigan qatorlar.
+   Bir nechta mos bo'lsa eng katta balansli (coinlar aslida shu yerda),
+   keyin haqiqiy Telegram qatori, keyin eng yangisi tanlanadi.
+   create=true: hech qanday hisob topilmasa telefon-kalitli yangi qator
+   yaratiladi (faqat earn/refund yo'llarida kerak). */
+export async function resolveCoinAccount(pool, { tgId, phone, create = false } = {}) {
+  if (tgId) return String(tgId);
+  const dig = phoneDigits(phone);
+  if (!dig) return null;
+  const r = await pool.query(
+    `SELECT tg_id FROM bot_users
+      WHERE tg_id = $1
+         OR (phone IS NOT NULL AND phone <> '' AND regexp_replace(phone, '[^0-9]', '', 'g') = ANY($2))
+      ORDER BY coins_balance DESC, (tg_id < $3) DESC, created_at DESC
+      LIMIT 1`,
+    [dig, phoneVariants(dig), PHONE_TG_MIN]);
+  if (r.rows[0]) return String(r.rows[0].tg_id);
+  if (!create) return null;
+  const ins = await pool.query(
+    `INSERT INTO bot_users (tg_id, phone, coins_balance) VALUES ($1, $2, 0)
+     ON CONFLICT (tg_id) DO NOTHING`,
+    [dig, '+' + dig]);
+  if (ins.rowCount) return dig;
+  const again = await pool.query('SELECT tg_id FROM bot_users WHERE tg_id = $1', [dig]);
+  return again.rows[0] ? String(again.rows[0].tg_id) : null;
+}
+
 export async function coinsBalance(pool, tgId) {
   const r = await pool.query('SELECT coins_balance FROM bot_users WHERE tg_id = $1', [String(tgId)]);
   return Number(r.rows[0]?.coins_balance || 0);
@@ -96,25 +153,34 @@ export async function earnOrderCoins(pool, orderId) {
   try {
     await c.query('BEGIN');
     const o = await c.query(
-      'SELECT id, tg_user_id, grand_total, status, coins_earned_at FROM orders WHERE id = $1 FOR UPDATE',
+      'SELECT id, tg_user_id, phone, grand_total, status, coins_earned_at FROM orders WHERE id = $1 FOR UPDATE',
       [orderId]);
     const row = o.rows[0];
-    if (!row || !row.tg_user_id || !EARN_STATUSES.includes(row.status) || row.coins_earned_at) {
+    /* Hisob kaliti: Telegram buyurtmasida tg_user_id; web (OTP) buyurtmasida
+       telefon raqam bo'yicha topiladi, topilmasa yaratiladi. */
+    let acct = row && row.tg_user_id ? String(row.tg_user_id) : null;
+    if (row && !acct && row.phone) {
+      try { acct = await resolveCoinAccount(c, { phone: row.phone, create: true }); }
+      catch (re) { console.error('coins resolve', re?.message); }
+    }
+    if (!row || !acct || !EARN_STATUSES.includes(row.status) || row.coins_earned_at) {
       await c.query('COMMIT');
       return { earned: 0, skipped: true };
     }
     const earn = Math.max(0, Math.floor(Number(row.grand_total || 0) * COIN_RATE));
+    /* Qator birinchi marta yaratilsa telefon ham yoziladi — keyinchalik
+       telefon bo'yicha topilishi uchun. Mavjud qatorda faqat balans oshadi. */
     const u = await c.query(
-      `INSERT INTO bot_users (tg_id, coins_balance) VALUES ($1, $2)
-       ON CONFLICT (tg_id) DO UPDATE SET coins_balance = bot_users.coins_balance + $2
+      `INSERT INTO bot_users (tg_id, phone, coins_balance) VALUES ($1, $2, $3)
+       ON CONFLICT (tg_id) DO UPDATE SET coins_balance = bot_users.coins_balance + $3
        RETURNING coins_balance`,
-      [String(row.tg_user_id), earn]);
+      [acct, row.phone || null, earn]);
     const bal = Number(u.rows[0]?.coins_balance || 0);
     if (earn > 0) {
       await c.query(
         `INSERT INTO coin_txs (tg_user_id, order_id, amount, kind, balance_after, note)
          VALUES ($1, $2, $3, 'earn', $4, $5)`,
-        [String(row.tg_user_id), orderId, earn, bal, `Buyurtma #${orderId}`]);
+        [acct, orderId, earn, bal, `Buyurtma #${orderId}`]);
     }
     await c.query('UPDATE orders SET coins_earned = $2, coins_earned_at = now() WHERE id = $1',
       [orderId, earn]);
@@ -160,9 +226,16 @@ export async function refundOrderCoins(pool, orderId) {
   const c = await pool.connect();
   try {
     await c.query('BEGIN');
-    const o = await c.query('SELECT id, tg_user_id, coins_used FROM orders WHERE id = $1 FOR UPDATE', [orderId]);
+    const o = await c.query('SELECT id, tg_user_id, phone, coins_used FROM orders WHERE id = $1 FOR UPDATE', [orderId]);
     const row = o.rows[0];
-    if (!row || !row.tg_user_id || !Number(row.coins_used)) {
+    /* Hisob: tg_user_id bo'lmasa telefon bo'yicha (create=true — ishlatilgan
+       coinlarning qaytishi kafolatlangan bo'lishi kerak). */
+    let acct = row && row.tg_user_id ? String(row.tg_user_id) : null;
+    if (row && !acct && row.phone) {
+      try { acct = await resolveCoinAccount(c, { phone: row.phone, create: true }); }
+      catch (re) { console.error('coins resolve', re?.message); }
+    }
+    if (!row || !acct || !Number(row.coins_used)) {
       await c.query('COMMIT');
       return { refunded: 0 };
     }
@@ -174,12 +247,12 @@ export async function refundOrderCoins(pool, orderId) {
     const amount = Math.round(Number(row.coins_used));
     const u = await c.query(
       `UPDATE bot_users SET coins_balance = coins_balance + $2 WHERE tg_id = $1 RETURNING coins_balance`,
-      [String(row.tg_user_id), amount]);
+      [acct, amount]);
     if (!u.rows.length) throw new Error('bot_users row missing');
     await c.query(
       `INSERT INTO coin_txs (tg_user_id, order_id, amount, kind, balance_after, note)
        VALUES ($1, $2, $3, 'refund', $4, $5)`,
-      [String(row.tg_user_id), orderId, amount, Number(u.rows[0].coins_balance), `Buyurtma #${orderId} bekor qilindi`]);
+      [acct, orderId, amount, Number(u.rows[0].coins_balance), `Buyurtma #${orderId} bekor qilindi`]);
     await c.query('COMMIT');
     return { refunded: amount };
   } catch (e) {
@@ -194,9 +267,16 @@ export async function revokeEarnedCoins(pool, orderId) {
   const c = await pool.connect();
   try {
     await c.query('BEGIN');
-    const o = await c.query('SELECT id, tg_user_id, coins_earned FROM orders WHERE id = $1 FOR UPDATE', [orderId]);
+    const o = await c.query('SELECT id, tg_user_id, phone, coins_earned FROM orders WHERE id = $1 FOR UPDATE', [orderId]);
     const row = o.rows[0];
-    if (!row || !row.tg_user_id || !Number(row.coins_earned)) {
+    /* Hisob: tg_user_id bo'lmasa telefon bo'yicha (create=false — hisob
+       yaratilmagan bo'lsa yechib olinadigan coin ham bo'lmaydi). */
+    let acct = row && row.tg_user_id ? String(row.tg_user_id) : null;
+    if (row && !acct && row.phone) {
+      try { acct = await resolveCoinAccount(c, { phone: row.phone, create: false }); }
+      catch (re) { console.error('coins resolve', re?.message); }
+    }
+    if (!row || !acct || !Number(row.coins_earned)) {
       await c.query('COMMIT');
       return { revoked: 0 };
     }
@@ -208,12 +288,12 @@ export async function revokeEarnedCoins(pool, orderId) {
     const amount = Math.round(Number(row.coins_earned));
     const u = await c.query(
       'UPDATE bot_users SET coins_balance = coins_balance - $2 WHERE tg_id = $1 RETURNING coins_balance',
-      [String(row.tg_user_id), amount]);
+      [acct, amount]);
     if (!u.rows.length) throw new Error('bot_users row missing');
     await c.query(
       `INSERT INTO coin_txs (tg_user_id, order_id, amount, kind, balance_after, note)
        VALUES ($1, $2, $3, 'earn_rev', $4, $5)`,
-      [String(row.tg_user_id), orderId, -amount, Number(u.rows[0].coins_balance), `Buyurtma #${orderId} bekor qilindi`]);
+      [acct, orderId, -amount, Number(u.rows[0].coins_balance), `Buyurtma #${orderId} bekor qilindi`]);
     await c.query('UPDATE orders SET coins_earned = 0 WHERE id = $1', [orderId]);
     await c.query('COMMIT');
     return { revoked: amount };

@@ -1,6 +1,6 @@
 import { getPool } from './_db.js';import { cors, rateLimit, tgUserFrom } from './_verify.js';
 import { readCust } from './_customer.js';
-import { ensureCoinsSchema, spendOrderCoins, coinsBalance, COIN_MIN_BALANCE } from './_coins.js';
+import { ensureCoinsSchema, spendOrderCoins, coinsBalance, resolveCoinAccount, COIN_MIN_BALANCE } from './_coins.js';
 import { createDelivery, quoteDelivery, scheduleDelivery, cityOf, TASHKENT_RE, addrNoteFrom } from './_delivery.js';
 import { effPrice } from './menu.js';
 import { createIikoOrder } from './_iiko.js';
@@ -339,11 +339,19 @@ export default async (req, res) => {
        yechish kiritishdan keyin, tranzaksiyada qayta tekshiriladi. */
     let coinsUsed = 0;
     const coinsWanted = Math.max(0, Math.min(500000, Math.round(Number(o.coins_to_use) || 0)));
+    /* Coin hisobi: Telegram sessiyasida tasdiqlangan tg_id; web (OTP) sessiyasida
+       telefon raqam bo'yicha topilgan hisob. Hisob topilmasa coinlar
+       qo'llanmaydi (buyurtma coinlarsiz davom etadi). */
+    let coinAcct = tgId ? String(tgId) : null;
+    if (!coinAcct && phone) {
+      try { coinAcct = await resolveCoinAccount(pool, { phone, create: false }); }
+      catch (re) { console.error('coins resolve', re?.message); }
+    }
     if (coinsWanted > 0) {
-      if (!tgId) return res.status(422).json({ ok: false, error: 'coins_need_telegram' });
+      if (!coinAcct) return res.status(422).json({ ok: false, error: 'coins_need_telegram' });
       try {
         await ensureCoinsSchema();
-        const bal = await coinsBalance(pool, tgId);
+        const bal = await coinsBalance(pool, coinAcct);
         if (bal < COIN_MIN_BALANCE) return res.status(422).json({ ok: false, error: 'coins_locked' });
         if (coinsWanted > bal) return res.status(422).json({ ok: false, error: 'coins_exceed_balance' });
         coinsUsed = Math.min(coinsWanted, grandTotal);
@@ -428,7 +436,7 @@ export default async (req, res) => {
          yetmasa buyurtma coinsiz davom etadi (coinsUsed = 0). */
       if (coinsUsed > 0) {
         try {
-          const sp = await spendOrderCoins(pool, tgId, row.id, coinsUsed);
+          const sp = await spendOrderCoins(pool, coinAcct, row.id, coinsUsed);
           if (!sp.ok) coinsUsed = 0;
         } catch (se) { console.error('coins spend', se?.message); coinsUsed = 0; }
         payable = Math.max(0, grandTotal - coinsUsed);

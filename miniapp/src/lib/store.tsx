@@ -220,7 +220,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   /* Mijoz: telefon OTP orqali tasdiqlangan (cookie serverda). Yo'q bo'lsa
      checkoutda bir marta so'raladi. */
   const [cust, setCust] = useState<Cust | null>(null)
-  /* Coin balansi: /api/me javobidan (faqat Telegram sessiyasida qaytadi). */
+  /* Coin balansi: Telegram sessiyasida /api/me'dan, web (OTP) sessiyasida
+     /api/me?type=customer javobidan (hisob telefon raqam bo'yicha topiladi). */
   const [coins, setCoins] = useState<CoinsState | null>(null)
   useEffect(() => { let dead = false; custMe().then(c => { if (!dead) setCust(c) }).catch(() => {}); return () => { dead = true } }, [])
   const [ob, setOb] = useState(false)
@@ -310,14 +311,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return merged
   }), [])
   const refreshCoins = useCallback(() => {
-    if (!TGA?.initData || !tgUser()) return
-    fetch('/api/me', { headers: { 'X-Init-Data': TGA.initData } })
+    /* Telegram sessiyasi: /api/me javobida coinlar bor. */
+    if (TGA?.initData && tgUser()) {
+      fetch('/api/me', { headers: { 'X-Init-Data': TGA.initData } })
+        .then(r => r.ok ? r.json() : null)
+        .then((j: any) => {
+          if (!j?.ok || !j.coins) return
+          setCoins({ balance: Number(j.coins.balance) || 0, can_spend: !!j.coins.can_spend, history: Array.isArray(j.coins.history) ? j.coins.history : [] })
+        }).catch(() => {})
+      return
+    }
+    /* Web (OTP) sessiya: balans telefon raqam bo'yicha topilgan hisobdan,
+       customer javobida keladi. Hisob bo'lmasa coinlar yashirinadi. */
+    fetch('/api/me?type=customer', { credentials: 'same-origin' })
       .then(r => r.ok ? r.json() : null)
       .then((j: any) => {
-        if (!j?.ok || !j.coins) return
-        setCoins({ balance: Number(j.coins.balance) || 0, can_spend: !!j.coins.can_spend, history: Array.isArray(j.coins.history) ? j.coins.history : [] })
+        if (!j?.ok) return
+        if (j.coins) setCoins({ balance: Number(j.coins.balance) || 0, can_spend: !!j.coins.can_spend, history: Array.isArray(j.coins.history) ? j.coins.history : [] })
+        else setCoins(null)
       }).catch(() => {})
   }, [])
+
+  /* Web (OTP) sessiya: kirilganda/ Logan o'zgarganda coin balansini yuklash.
+     Telegram sessiyasida balans pastdagi init effectida yuklanadi. */
+  useEffect(() => { if (cust && !(TGA?.initData && tgUser())) refreshCoins() }, [!!cust])
 
   const refreshOrders = useCallback(() => {
     const u = tgUser()
