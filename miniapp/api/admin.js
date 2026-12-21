@@ -364,7 +364,20 @@ export default async (req, res) => {
         const keys = ['pickup_prep_minutes', 'pickup_slot_minutes', 'pickup_days_ahead', 'delivery_eta_minutes'];
         const r = await P.query(`SELECT key, value FROM settings WHERE key = ANY($1)`, [keys]);
         const map = Object.fromEntries(r.rows.map(x => [x.key, x.value]));
-        return res.status(200).json({ ok: true, settings: Object.fromEntries(keys.map(k => [k, map[k] ?? null])) });
+        // To'lov konfiguratsiyasi faqat O'QISH uchun: kalitlar Coolify env'da yashaydi,
+        // DB'da emas, shuning uchun panel ularni ko'rsatadi lekin o'zgartira olmaydi.
+        // MULTICARD_SECRET hech qachon qaytarilmaydi — faqat "sozlangan / sozlanmagan" holati.
+        const payOrigin = (process.env.APP_ORIGIN || process.env.WEBAPP_URL || '').replace(/\/+$/, '');
+        const payment = {
+          provider: (process.env.PAYMENT_PROVIDER || 'manual').trim().toLowerCase(),
+          configured: !!(process.env.MULTICARD_APPLICATION_ID && process.env.MULTICARD_SECRET && process.env.MULTICARD_STORE_ID),
+          api_host: (process.env.MULTICARD_API_URL || 'https://mesh.multicard.uz').replace(/\/+$/, ''),
+          store_id: process.env.MULTICARD_STORE_ID || '',
+          // Multicard kabinetida ro'yxatdan o'tkazish kerak bo'lgan manzillar
+          callback_url: payOrigin ? `${payOrigin}/api/webhook/payment` : '',
+          return_url: payOrigin ? `${payOrigin}/orders` : '',
+        };
+        return res.status(200).json({ ok: true, settings: Object.fromEntries(keys.map(k => [k, map[k] ?? null])), payment });
       }
       if (action === 'promos') {
         const r = await P.query(`SELECT code, percent, active FROM promos ORDER BY code`);

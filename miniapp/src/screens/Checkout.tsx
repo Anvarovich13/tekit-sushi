@@ -30,7 +30,7 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
   const [note, setNote] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const [err, setErr] = React.useState('')
-  const [done, setDone] = React.useState<{ oid: number } | null>(null)
+  const [done, setDone] = React.useState<{ oid: number; payWarn?: boolean } | null>(null)
 
   /* Zakaz yuborilgach: 2 sekund "qabul qilindi" ekrani ko'rinadi, so'ng
      avtomatik ravishda Buyurtmalar sahifasiga o'tadi. */
@@ -222,7 +222,10 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
         else throw new Error()
       } else {
         const j = await r.json()
-        setDone({ oid: j.order_id })
+        // Multicard havolasi kelmadi (kalitlar sozlanmagan yoki API xato): buyurtma baribir
+        // qabul qilindi, lekin mijozga to'lovni operator bilan kelishib to'lash kerakligini
+        // aytaqda ogohlantiramiz.
+        setDone({ oid: j.order_id, payWarn: pay === 'online' && !j.pay_url })
         if (j.pay_url) {
           const w = (window as any).Telegram?.WebApp
           if (w?.openLink) w.openLink(j.pay_url)
@@ -254,6 +257,9 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
           <h2 className="mt-4 text-[20px] font-extrabold">{t.orderPlaced}</h2>
           <p className="mt-1.5 text-[13.5px] text-[var(--mut2)] font-medium">{t.orderPlacedSub}</p>
           <div className="mt-4 inline-block bg-[var(--panel)] border border-navy-line rounded-xl px-4 py-2.5 text-[14px] font-extrabold">#{done.oid}</div>
+          {done.payWarn && (
+            <div className="mt-3 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 text-[13px] font-semibold text-amber-800 leading-snug max-w-[420px] mx-auto">{t.payOpenFail}</div>
+          )}
           {pickupBranch && (
             <button onClick={() => { haptic('light'); setMapB(pickupBranch) }}
               className="press focus-ring mt-4 flex w-full items-center gap-3.5 px-4 py-4 rounded-2xl bg-[var(--panel)] border border-[var(--line2)] text-left active:scale-[.99] transition-colors">
