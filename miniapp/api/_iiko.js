@@ -626,7 +626,9 @@ export async function syncPromosFromIiko(pool) {
       for (const d of Array.isArray(list) ? list : []) {
         // iiko chegirmasida foiz maydoni asos bo'ladi; foizsiz (faqat qattiq
         // summa) chegirmalar promokod sifatida ko'chirilmaydi.
-        const percent = Math.round(Number(d && (d.percent ?? d.percentValue ?? d.sumPercent) ?? NaN));
+        // foizni alohida o'zgaruvchiga olib, && bilan ?? ni aralashtirmasdan hisoblaymiz
+        const rawPercent = d ? (d.percent ?? d.percentValue ?? d.sumPercent) : undefined;
+        const percent = Math.round(Number(rawPercent));
         const name = String((d && d.name) || '').trim();
         if (!name || !(percent > 0 && percent <= 90)) continue;
         const code = name.toUpperCase().replace(/\s+/g, '').slice(0, 30);
