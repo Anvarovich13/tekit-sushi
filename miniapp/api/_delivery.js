@@ -3,6 +3,24 @@ import https from 'https';
 import { getPool } from './_db.js';
 import { safeEqual } from './_verify.js';
 
+/* Manzil tafsilotlaridan (orders.addr_details) haydovchi uchun bitta izoh satri.
+   Buyurtma yaratishda ham, kechiktirilgan taksi chaqiruvida ham ishlatiladi. */
+export function addrNoteFrom(d) {
+  if (!d || typeof d !== 'object') return null;
+  const parts = [
+    d.building && `Bino: ${d.building}`,
+    d.housing && `Korpus: ${d.housing}`,
+    d.entrance && `Podyezd: ${d.entrance}`,
+    d.floor && `Qavat: ${d.floor}`,
+    d.apartment && `Kv: ${d.apartment}`,
+    d.passcode && `Domofon: ${d.passcode}`,
+    d.gate_passcode && `Darvoza: ${d.gate_passcode}`,
+    d.leave_on_door && 'Eshik oldida qoldirish',
+    d.note_driver,
+  ].filter(Boolean);
+  return parts.join('; ') || null;
+}
+
 // Yetkazib berish adapter qatlami: DELIVERY_PROVIDER = own | millennium | noor
 //
 // Millennium (Taxi-Master) CommonAPI (2026-12-08, Vladislav yo'riqnomasi):

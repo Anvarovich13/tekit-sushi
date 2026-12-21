@@ -4,7 +4,7 @@ import { useStore, type MyOrder } from '../lib/store'
 import { fmt } from '../lib/money'
 import { TopBar, Empty, BigButton, IcNavOrders, IcTruck, IcStar, setOrdersPanelOpen } from '../components/ui'
 import RateModal, { RateBadge } from '../components/RateOrder'
-import { haptic } from '../lib/tg'
+import { haptic, openPayPage } from '../lib/tg'
 import { branchLabel, pickupWhenText } from '../components/Fulfillment'
 
 const ACTIVE = ['new', 'confirmed', 'cooking', 'delivering']
@@ -158,6 +158,10 @@ export default function Orders({ variant = 'page' }: { variant?: 'page' | 'panel
         <span>{o.mode === 'delivery' ? t.deliveryMode : t.pickup} · {o.pay === 'cash' ? t.cash : o.pay === 'online' && o.payStatus ? payLabel(o.payStatus, t) : t.cardTransfer}</span>
         <span>· {ago(o.at, t)}</span>
       </div>
+      {o.pay === 'online' && o.payUrl && o.payStatus !== 'paid' && o.status !== 'cancelled' && (
+        <button onClick={(e) => { e.stopPropagation(); openPayPage(o.payUrl!) }}
+          className="press focus-ring mt-2 w-full py-2.5 rounded-xl bg-navy text-white text-[13.5px] font-extrabold active:scale-[.99] transition-transform">{t.payNow}</button>
+      )}
       {o.mode === 'delivery' && o.addr && (
         <div className="mt-1 text-[12px] font-semibold text-[var(--mut2)] truncate">{o.addr}</div>
       )}

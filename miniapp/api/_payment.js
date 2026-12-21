@@ -48,6 +48,27 @@ async function mcCall(path, payload, retry = true) {
   return { ok: r.ok, status: r.status, body: j };
 }
 
+// Multicard to'lovi haqiqatan yoqilganmi (provayder tanlangan va kalitlar bor)
+export function multicardEnabled() {
+  return (process.env.PAYMENT_PROVIDER || 'manual').trim().toLowerCase() === 'multicard'
+    && !!(process.env.MULTICARD_APPLICATION_ID && process.env.MULTICARD_SECRET && process.env.MULTICARD_STORE_ID);
+}
+
+// Fiskal chek (ofd): Multicard hujjatida majburiy deb ko'rsatilgan. MXIK (soliq
+// tasnif kodi) va o'ram kodi do'konga xos bo'lgani uchun env orqali beriladi:
+// MULTICARD_MXIK + MULTICARD_PACKAGE_CODE berilsa, buyurtma bitta qator bilan yuboriladi.
+function ofdFor(order, amount) {
+  const mxik = (process.env.MULTICARD_MXIK || '').trim();
+  const pkg = (process.env.MULTICARD_PACKAGE_CODE || '').trim();
+  if (!mxik || !pkg) return {};
+  const vat = Number(process.env.MULTICARD_VAT_PERCENT);
+  return { ofd: [{
+    qty: 1, price: amount, total: amount, mxik, package_code: pkg,
+    name: `Tekit Sushi #${order.id}`,
+    ...(Number.isFinite(vat) && process.env.MULTICARD_VAT_PERCENT ? { vat } : {}),
+  }] };
+}
+
 export async function createPayment(order) {
   const provider = (process.env.PAYMENT_PROVIDER || 'manual').trim().toLowerCase();
   if (provider !== 'multicard') {
@@ -68,7 +89,9 @@ export async function createPayment(order) {
       invoice_id: String(order.id),
       lang: MC_LANG,
       return_url: `${APP_ORIGIN}/orders`,
+      return_error_url: `${APP_ORIGIN}/orders`,
       callback_url: `${APP_ORIGIN}/api/webhook/payment`,
+      ...ofdFor(order, amount),
     });
     const d = r.ok && r.body && r.body.success ? (r.body.data || {}) : null;
     if (!d || !d.checkout_url) {

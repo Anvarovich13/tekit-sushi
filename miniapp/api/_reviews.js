@@ -1,6 +1,7 @@
 // QR sharhlar (reviews) uchun umumiy yordamchi.
 // review_codes: admin yaratgan kodlar (QR paketga chop etiladi; once=true bo'lsa bir marta ishlatiladi).
 // reviews: mijozlar qoldirgan sharhlar.
+import crypto from 'crypto';
 import { getPool } from './_db.js';
 
 let ok = false;
@@ -47,7 +48,7 @@ export async function recordReviewClick(kind) {
 const ALPH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export function newReviewCode() {
   let s = '';
-  for (let i = 0; i < 6; i++) s += ALPH[Math.floor(Math.random() * ALPH.length)];
+  for (let i = 0; i < 6; i++) s += ALPH[crypto.randomInt(0, ALPH.length)];
   return 'rev_' + s;
 }
 

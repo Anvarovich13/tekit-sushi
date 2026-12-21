@@ -83,7 +83,7 @@ export default function Onboarding() {
   return (
     <div className="tk-ob fixed inset-0 z-[70] bg-[var(--brand-blue)] overflow-y-auto">
       <div className="min-h-full flex flex-col">
-        <div className="px-5 pt-[calc(env(safe-area-inset-top)+var(--tg-csa-top,0px)+var(--tg-extra,0px)+22px)] pb-7 text-white lg:max-w-[620px] lg:mx-auto lg:pt-10">
+        <div className="px-5 pt-[calc(var(--sat)+22px)] pb-7 text-white lg:max-w-[620px] lg:mx-auto lg:pt-10">
           <div className="flex items-center justify-between">
             <div className="w-12 h-12 rounded-2xl bg-white grid place-items-center shadow-lg"><img src="/logo.png" alt="" className="w-8 h-8" /></div>
             <div className="flex gap-1.5">

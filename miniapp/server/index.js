@@ -17,7 +17,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { recordReviewClick } from '../api/_reviews.js';
 import { getPool } from '../api/_db.js';
-import { createDelivery } from '../api/_delivery.js';
+import { createDelivery, addrNoteFrom } from '../api/_delivery.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const apiDir = path.join(__dirname, '..', 'api');
@@ -128,7 +128,8 @@ setInterval(async () => {
     const provider = (process.env.DELIVERY_PROVIDER || 'own').trim().toLowerCase();
     if (provider === 'millennium') {
       const due = await getPool().query(
-        `SELECT id, address, phone, name, note, addr_note, status_note, total FROM orders
+        `SELECT id, address, phone, name, note, status_note, total,
+                to_jsonb(orders)->'addr_details' AS addr_details FROM orders
          WHERE delivery_type='delivery' AND delivery_status IS NULL
            AND delivery_external_id IS NULL
            AND dispatch_at IS NOT NULL AND dispatch_at <= now()
@@ -136,6 +137,7 @@ setInterval(async () => {
          ORDER BY dispatch_at LIMIT 5`);
       for (const o of due.rows) {
         try {
+          o.addr_note = addrNoteFrom(o.addr_details);
           const d = await createDelivery(o);
           if (d.external_id) {
             await getPool().query('UPDATE orders SET delivery_external_id=$1, delivery_status=$2 WHERE id=$3',

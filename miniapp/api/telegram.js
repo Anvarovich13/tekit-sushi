@@ -1,15 +1,17 @@
 import { getPool } from './_db.js';
 import { ensureCoinsSchema, setFeedbackState, clearFeedbackState, getFeedbackState } from './_coins.js';
-import { safeEqual } from './_verify.js';
+import { safeEqual, rateLimitKey } from './_verify.js';
+// Foydalanuvchi ismi HTML xabar ichiga qo'yiladi: maxsus belgilar zararsizlantiriladi
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const TOKEN = process.env.BOT_TOKEN || '';
 const WEBAPP_URL = process.env.WEBAPP_URL || 'https://app.tekit.uz/';
 
 
 const T = {
   uz: {
-    hello: (n) => `👋 Assalomu alaykum, <b>${n}</b>!\n\n🐳 <b>Tekit Sushi</b>ga xush kelibsiz!\n\nAvval tilni tanlang 👇`,
+    hello: (n) => `👋 Assalomu alaykum, <b>${esc(n)}</b>!\n\n🐳 <b>Tekit Sushi</b>ga xush kelibsiz!\n\nAvval tilni tanlang 👇`,
     askLang: 'Tilni tanlang 👇',
-    askContact: (n) => `📱 <b>${n}</b>, buyurtmani tez rasmiylashtirish uchun raqamingizni ulashing.\n\nBosing — raqamingizni o'zimiz olamiz, hech narsa yozib qolmaysiz 👇`,
+    askContact: (n) => `📱 <b>${esc(n)}</b>, buyurtmani tez rasmiylashtirish uchun raqamingizni ulashing.\n\nBosing — raqamingizni o'zimiz olamiz, hech narsa yozib qolmaysiz 👇`,
     skip: 'Keyinroq 👋',
     contactBtn: '📱 Raqamni ulashish',
     welcome: () =>
@@ -21,7 +23,7 @@ const T = {
     revInvite: '🙏 Salom! Taom qanday chiqdi? Pastdagi tugma bilan bir daqiqada fikr qoldiring.',
     revBtn: '⭐ Fikr qoldirish',
     revOpen: '🌐 Brauzerda ochish',
-    gotContact: (n, p) => `✅ Rahmat, <b>${n}</b>! Raqamingiz: <b>${p}</b>\n\nEndi eng qiziq qism — taom tanlash! 👇`,
+    gotContact: (n, p) => `✅ Rahmat, <b>${esc(n)}</b>! Raqamingiz: <b>${p}</b>\n\nEndi eng qiziq qism — taom tanlash! 👇`,
     noContact: "Mayli, raqamsiz ham buyurtma berasiz 🙂 Menyu tayyor!",
     adminPrompt: '🔐 Admin parolini /admin <parol> shaklida yuboring. Parolni yozgan xabaringiz darhol o\u02bbchiriladi.',
     adminOk: '🔓 Siz admin sifatida kirdingiz! Pastdagi tugma orqali panelni oching.',
@@ -40,9 +42,9 @@ const T = {
     fbAlready: 'Bu buyurtma allaqachon baholangan.',
   },
   ru: {
-    hello: (n) => `👋 Здравствуйте, <b>${n}</b>!\n\nДобро пожаловать в <b>Tekit Sushi</b>!\n\nСначала выберите язык 👇`,
+    hello: (n) => `👋 Здравствуйте, <b>${esc(n)}</b>!\n\nДобро пожаловать в <b>Tekit Sushi</b>!\n\nСначала выберите язык 👇`,
     askLang: 'Выберите язык 👇',
-    askContact: (n) => `📱 <b>${n}</b>, чтобы оформить заказ быстро, поделитесь номером телефона.\n\nНажмите кнопку — номер возьмём сами, писать ничего не нужно 👇`,
+    askContact: (n) => `📱 <b>${esc(n)}</b>, чтобы оформить заказ быстро, поделитесь номером телефона.\n\nНажмите кнопку — номер возьмём сами, писать ничего не нужно 👇`,
     skip: 'Позже 👋',
     contactBtn: '📱 Поделиться номером',
     welcome: () =>
@@ -54,7 +56,7 @@ const T = {
     revInvite: '🙏 Привет! Как вам заказ? Оставьте отзыв за минуту по кнопке ниже.',
     revBtn: '⭐ Оставить отзыв',
     revOpen: '🌐 Открыть в браузере',
-    gotContact: (n, p) => `✅ Спасибо, <b>${n}</b>! Ваш номер: <b>${p}</b>\n\nТеперь самое вкусное — выбор блюд! 👇`,
+    gotContact: (n, p) => `✅ Спасибо, <b>${esc(n)}</b>! Ваш номер: <b>${p}</b>\n\nТеперь самое вкусное — выбор блюд! 👇`,
     noContact: 'Хорошо, закажем и без номера 🙂 Меню готово!',
     adminPrompt: '🔐 Отправьте пароль админа в формате /admin <пароль>. Ваше сообщение с паролём сразу удалится.',
     adminOk: '🔓 Вы вошли как администратор! Откройте панель кнопкой ниже.',
@@ -73,9 +75,9 @@ const T = {
     fbAlready: 'Этот заказ уже оценён.',
   },
   en: {
-    hello: (n) => `👋 Hello, <b>${n}</b>!\n\nWelcome to <b>Tekit Sushi</b>!\n\nFirst, pick your language 👇`,
+    hello: (n) => `👋 Hello, <b>${esc(n)}</b>!\n\nWelcome to <b>Tekit Sushi</b>!\n\nFirst, pick your language 👇`,
     askLang: 'Choose a language 👇',
-    askContact: (n) => `📱 <b>${n}</b>, to make checkout quick, please share your phone number.\n\nOne tap — we'll grab the number ourselves, nothing to type 👇`,
+    askContact: (n) => `📱 <b>${esc(n)}</b>, to make checkout quick, please share your phone number.\n\nOne tap — we'll grab the number ourselves, nothing to type 👇`,
     skip: 'Later 👋',
     contactBtn: '📱 Share number',
     welcome: () =>
@@ -87,7 +89,7 @@ const T = {
     revInvite: '🙏 Hi! How was your order? Leave a quick review with the button below.',
     revBtn: '⭐ Leave a review',
     revOpen: '🌐 Open in browser',
-    gotContact: (n, p) => `✅ Thanks, <b>${n}</b>! Number: <b>${p}</b>\n\nNow the tasty part — picking dishes! 👇`,
+    gotContact: (n, p) => `✅ Thanks, <b>${esc(n)}</b>! Number: <b>${p}</b>\n\nNow the tasty part — picking dishes! 👇`,
     noContact: "No worries, you can order without a number 🙂 Menu's ready!",
     adminPrompt: '🔐 Send the admin password as /admin <password>. Your message with the password is deleted right away.',
     adminOk: '🔓 You are in as admin! Open the panel with the button below.',
@@ -194,7 +196,9 @@ async function handleUpdate(u) {
         return;
       }
       const tr = t(await getUser(from.id));
-      if (process.env.ADMIN_PASSWORD && pass === process.env.ADMIN_PASSWORD) {
+      // Parolni taxmin qilishga qarshi: bir foydalanuvchidan 15 daqiqada 5 urinish
+      const mayTry = await rateLimitKey(`botadmin:${from.id}`, 5, 15 * 60 * 1000);
+      if (mayTry && process.env.ADMIN_PASSWORD && safeEqual(pass, process.env.ADMIN_PASSWORD)) {
         await ensureRoleCol();
         await upsertUser(from.id, from.first_name || 'Siz', from.username);
         const p = getPool();

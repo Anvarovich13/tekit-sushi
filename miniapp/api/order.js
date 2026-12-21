@@ -1,7 +1,8 @@
 import { getPool } from './_db.js';import { cors, rateLimit, tgUserFrom } from './_verify.js';
 import { readCust } from './_customer.js';
 import { ensureCoinsSchema, spendOrderCoins, coinsBalance, COIN_MIN_BALANCE } from './_coins.js';
-import { createDelivery, quoteDelivery, scheduleDelivery, cityOf, TASHKENT_RE } from './_delivery.js';
+import { createDelivery, quoteDelivery, scheduleDelivery, cityOf, TASHKENT_RE, addrNoteFrom } from './_delivery.js';
+import { effPrice } from './menu.js';
 import { createIikoOrder } from './_iiko.js';
 import { createPayment } from './_payment.js';
 import { notifyUser } from './_notify.js';
@@ -82,7 +83,9 @@ export default async (req, res) => {
        narx/promo/yetkazish bazadan qayta hisoblanadi + IP limit bor.
        Imzosi bo'lsa mijoz ID faqat tekshirilgan imzodan olinadi. Bu atayin. */
     const vu = tgUserFrom(req);
-    const tgId = vu ? String(vu.id) : (o.tg_user_id != null ? String(o.tg_user_id) : null);
+    // Telegram ID FAQAT tekshirilgan imzodan olinadi: tanadagi tg_user_id ishonchsiz
+    // (birovning nomidan buyurtma berish yoki uning coinlarini sarflashga yo'l bermaydi).
+    const tgId = vu ? String(vu.id) : null;
     if (!o || !o.items || !o.name || !o.phone) {
       return res.status(400).json({ ok: false, error: 'Kerakli maydonlar yetishmaydi' });
     }
@@ -107,18 +110,7 @@ export default async (req, res) => {
         gate_passcode: s(d.gate_passcode, 40), note_driver: s(d.note_driver, 300),
         leave_on_door: !!d.leave_on_door,
       };
-      const parts = [
-        addrDetails.building && `Bino: ${addrDetails.building}`,
-        addrDetails.housing && `Korpus: ${addrDetails.housing}`,
-        addrDetails.entrance && `Podyezd: ${addrDetails.entrance}`,
-        addrDetails.floor && `Qavat: ${addrDetails.floor}`,
-        addrDetails.apartment && `Kv: ${addrDetails.apartment}`,
-        addrDetails.passcode && `Domofon: ${addrDetails.passcode}`,
-        addrDetails.gate_passcode && `Darvoza: ${addrDetails.gate_passcode}`,
-        addrDetails.leave_on_door && 'Eshik oldida qoldirish',
-        addrDetails.note_driver,
-      ].filter(Boolean);
-      addrNote = parts.join('; ') || null;
+      addrNote = addrNoteFrom(addrDetails);
     }
     const saveAddr = !!(o.save_address && o.delivery_type === 'delivery' && o.address);
     const addrIdRaw = Number(String(o.address_id || '').replace(/\D/g, '')) || null;
@@ -161,8 +153,13 @@ export default async (req, res) => {
     const ids = cleanItems.map(i => i.id);
     let serverSum = null, unavailable = [], modByItem = {};
     try {
-      const pr = await getPool().query('SELECT id, price, active FROM menu_items WHERE id = ANY($1)', [ids]);
-      const priceById = new Map(pr.rows.filter(r => r.active !== false).map(r => [r.id, Number(r.price)]));
+      // Narx menyuda mijozga ko'rsatilgani bilan bir xil hisoblanadi (aksiya narxi ham)
+      const pr = await getPool().query(
+        `SELECT m.id, m.price, m.active, m.sale_active, m.sale_percent, m.sale_price,
+                CASE WHEN c.sale_active THEN COALESCE(c.sale_percent, 0) ELSE 0 END AS cat_pct
+         FROM menu_items m LEFT JOIN menu_categories c ON c.slug = m.cat WHERE m.id = ANY($1)`, [ids]);
+      const priceById = new Map(pr.rows.filter(r => r.active !== false)
+        .map(r => [r.id, Number(effPrice({ ...r, price: Number(r.price) }, Number(r.cat_pct) || 0).price)]));
       unavailable = cleanItems.filter(i => !priceById.has(i.id)).map(i => i.id);
       if (unavailable.length) {
         return res.status(422).json({ ok: false, error: 'unavailable_items', items: unavailable });

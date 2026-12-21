@@ -138,6 +138,8 @@ async function checkAdmin(req) {
   }
   const key = req.headers['x-admin-key'] || '';
   if (key) {
+    // Parol bilan kirish ADMIN_PASSWORD_LOGIN yoqilgandagina ishlaydi (admin.js bilan bir xil)
+    if (String(process.env.ADMIN_PASSWORD_LOGIN || '0').trim() === '0') return false;
     if (await failGuard(req, 'pw')) return false;
     if (safeEqual(key, process.env.ADMIN_PASSWORD)) return true;
     await recordFail(req, 'pw');
@@ -341,7 +343,8 @@ export async function handleAuth(req, res) {
         notifyUser(tgId, `Sizga admin panelga kirish huquqi berildi. Panel: ${process.env.WEBAPP_URL || ''}admin`);
       } else {
         /* Admin olib tashlash: o'zini o'zi olib tashlashi mumkin emas */
-        if (sess && String(sess.tg_id) === String(tgId)) return res.status(400).json({ ok: false, error: 'self' });
+        const selfId = readSession(req)?.tg_id ?? tgUserFrom(req)?.id ?? null;
+        if (selfId != null && String(selfId) === String(tgId)) return res.status(400).json({ ok: false, error: 'self' });
         await p.query(`UPDATE bot_users SET role=NULL WHERE tg_id=$1 AND role IN ('requested','admin')`, [tgId]);
         notifyUser(tgId, `Admin panelga kirish huquqi olib tashlandi.`);
       }

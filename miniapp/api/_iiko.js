@@ -21,13 +21,20 @@ async function raw(path, token, body) {
 }
 
 // Token: v2 (apiKey+appId+clientSecret) birinchi, v1 (apiLogin) zaxira. ~55 daqiqa yashaydi.
+// iiko v2: appId — GUID, clientSecret — uzun maxfiy satr. Env'da ikkalasi
+// o'rin almashib qolgan bo'lsa (appId GUID emas, clientSecret esa GUID),
+// to'g'ri tartibda yuboriladi — token olish shu xato tufayli to'xtamasin.
+const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function iikoAppCreds() {
+  let appId = String(process.env.IIKO_APP_ID || '').trim();
+  let clientSecret = String(process.env.IIKO_CLIENT_SECRET || '').trim();
+  if (!GUID_RE.test(appId) && GUID_RE.test(clientSecret)) [appId, clientSecret] = [clientSecret, appId];
+  return { appId: appId || null, clientSecret: clientSecret || null };
+}
+
 export async function getToken(force = false) {
   if (!force && tokenCache && Date.now() < tokenExp) return tokenCache;
-  let t = await raw('/api/v2/access_token', null, {
-    apiKey: process.env.IIKO_API_LOGIN,
-    appId: process.env.IIKO_APP_ID,
-    clientSecret: process.env.IIKO_CLIENT_SECRET,
-  });
+  let t = await raw('/api/v2/access_token', null, { apiKey: process.env.IIKO_API_LOGIN, ...iikoAppCreds() });
   if (t.status !== 200 || !t.data || !t.data.token) {
     t = await raw('/api/1/access_token', null, { apiLogin: process.env.IIKO_API_LOGIN });
   }

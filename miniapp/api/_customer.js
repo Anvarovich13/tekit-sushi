@@ -68,10 +68,7 @@ export function otpHash(code, phone) {
 
 /* 6 xonali tasodifiy kod (crypto.randomBytes asosida) */
 export function genOtp() {
-  const bytes = crypto.randomBytes(6);
-  let s = '';
-  for (const b of bytes) s += (b % 10);
-  return s.slice(0, 6);
+  return String(crypto.randomInt(0, 1000000)).padStart(6, '0');
 }
 
 let ensured;

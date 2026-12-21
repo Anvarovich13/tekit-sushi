@@ -1,4 +1,4 @@
-import { getPool } from './_db.js';import { cors } from './_verify.js';
+import { getPool } from './_db.js';import { cors, rateLimit } from './_verify.js';
 
 let ensured;
 function ensureSchema() {
@@ -19,6 +19,8 @@ export default async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const code = (url.searchParams.get('code') || '').trim().toUpperCase();
   if (!code) return res.status(400).json({ ok: false, error: 'Kod yo\'q' });
+  // Promo kodlarni ketma-ket taxmin qilishga qarshi: IP ga 20 ta / 10 daqiqa
+  if (!(await rateLimit(req, 'promo', 20, 10 * 60 * 1000))) return res.status(429).json({ ok: false, error: 'wait' });
   try {
     if (!await ensureSchema()) return res.status(500).json({ ok: false, error: 'Server xatosi' });
     const r = await getPool().query('SELECT percent FROM promos WHERE code=$1 AND active=true', [code]);

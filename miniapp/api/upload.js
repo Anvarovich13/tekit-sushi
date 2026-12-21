@@ -1,5 +1,6 @@
 import { getPool } from './_db.js';import crypto from 'crypto';
 import { cors, rateLimit, verifyInitData, failGuard, recordFail, safeEqual } from './_verify.js';
+import { readSession } from './_session.js';
 let ensured;
 async function ensureSchema() {
   if (!ensured) {
@@ -10,8 +11,17 @@ async function ensureSchema() {
   return ensured;
 }
 async function isAdmin(req) {
+  // Admin sessiyasi (brauzerda Telegram Login orqali kirgan admin)
+  const sess = readSession(req);
+  if (sess) {
+    try {
+      const r = await getPool().query('SELECT role FROM bot_users WHERE tg_id=$1', [sess.tg_id]);
+      return r.rows[0]?.role === 'admin';
+    } catch { return false; }
+  }
   const key = req.headers['x-admin-key'] || '';
   if (key) {
+    if (String(process.env.ADMIN_PASSWORD_LOGIN || '0').trim() === '0') return false;
     if (await failGuard(req, 'pw')) return false;
     if (safeEqual(key, process.env.ADMIN_PASSWORD)) return true;
     await recordFail(req, 'pw');

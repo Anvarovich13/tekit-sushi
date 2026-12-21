@@ -223,9 +223,15 @@ async function handlePhoneAuth(req, res) {
   if (!(await rateLimit(req, 'admin_phone_login', 5, 60 * 1000))) return res.status(429).json({ ok: false, error: 'wait' });
   const phone = phoneDigits(req.body?.phone);
   if (!phone) return res.status(400).json({ ok: false, error: 'bad phone' });
+  // Ketma-ket xatolardan keyin 15 daqiqaga bloklanadi; javob bir xil — raqam
+  // admin ro'yxatida bor-yo'qligi tashqaridan bilinmaydi.
+  if (await failGuard(req, 'admin_phone_fail', 8)) return res.status(429).json({ ok: false, error: 'wait' });
   const tgId = await adminByPhone(P, phone);
-  if (!tgId) return res.status(403).json({ ok: false, error: 'phone not allowed' });
-  if (!safeEqual(String(req.body?.password || ''), process.env.ADMIN_PASSWORD)) return res.status(401).json({ ok: false, error: 'bad password' });
+  const passOk = safeEqual(String(req.body?.password || ''), process.env.ADMIN_PASSWORD);
+  if (!tgId || !passOk) {
+    await recordFail(req, 'admin_phone_fail');
+    return res.status(401).json({ ok: false, error: 'bad credentials' });
+  }
   if (!sessionEnabled()) return res.status(503).json({ ok: false, error: 'session secret missing' });
   res.setHeader('Set-Cookie', sessionCookieHeader(makeSessionToken(Number(tgId)), req.headers['x-forwarded-proto'] === 'https'));
   return res.status(200).json({ ok: true });
