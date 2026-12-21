@@ -1,0 +1,7 @@
+# Search enginelarga ruxsat: ilova sahifalari ochiq, admin panel yopiq.
+# Sitemap SPA marshrutlarini ko'rsatadi (Home va Review).
+User-agent: *
+Allow: /
+Disallow: /admin
+
+Sitemap: https://tekit.uz/sitemap.xml

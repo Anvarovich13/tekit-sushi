@@ -1,5 +1,5 @@
 import React from 'react'
-import { useStore, pName, inCat, isSpicy, pSearchable, normSearch, type Product } from '../lib/store'
+import { useStore, pName, inCat, pSearchable, normSearch, type Product } from '../lib/store'
 import { Header, CatalogNav, CityBanner, HeroSlider, ProductCard } from '../components/ui'
 import { haptic } from '../lib/tg'
 
@@ -224,16 +224,9 @@ export default function Home() {
     const list = cats
       .filter(c => products.some(p => p.cat === c.id))
       .map(c => ({ id: c.id, label: (c as any)[lang] || c.uz || c.id }))
-    if (!products.some(p => isSpicy(p))) return list
-    const spicy = { id: 'spicy', label: t.catNames.spicy as string }
-    // Ega qarori 2026-12-08: "Achchiq" birinchi chip emas — "Issiq rollar"
-    // bo'limidan keyin turadi (uchala til nomi bo'yicha topiladi). Bunday
-    // bo'lim topilmasa avvalgi xulq: birinchi chip.
-    const i = list.findIndex(c => /issiq roll/i.test(c.label) || /горячие ролл/i.test(c.label) || /hot roll/i.test(c.label))
-    if (i < 0) return [spicy, ...list]
-    const out = list.slice()
-    out.splice(i + 1, 0, spicy)
-    return out
+    /* Ega qarori 2026-12-22: "Achchiq" bo'limi olib tashlandi — iiko bunday
+       kategoriyani bilmaydi, chipsda faqat iiko kategoriyalari ko'rinadi. */
+    return list
   }, [cats, products, lang, t])
 
   const wide = useWideScreen()

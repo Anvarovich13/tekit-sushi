@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { lockPageScroll } from '../lib/scrolllock'
-import { useStore, pName, pImg, isSpicy, type Product } from '../lib/store'
+import { useStore, pName, pImg, type Product } from '../lib/store'
 import { cartLiveText } from '../lib/i18n'
 import { fmt, fmtWeight } from '../lib/money'
 import { pDesc } from '../lib/store'
@@ -879,31 +879,6 @@ export function TabBar() {
    modalda qoladi. Narx qatorda: amaldagi narx eng yorqin, eski narx kichik
    chizilgan, chegirma foizi faqat haqiqiy qiymatlar bo'yicha. Savatda bor
    mahsulot ingichka brend ramkasi bilan ajraladi. ---------- */
-/* ---------- achchiq belgisi: qalampir, tepasida jonli alanga.
-   Emoji va Lucide emas — loyihaning o'z chizmasi. Harakat faqat
-   alangada: mayda miltillash + ember nur (reduced-motion'da jim). ---------- */
-export function IcChili({ s = 16, className }: { s?: number; className?: string }) {
-  return (
-    <svg width={s} height={s} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-      <path d="M13.9 1.2c2 2 3 3.6 3 5 0 1.8-1.3 3-3 3s-3-1.2-3-3c0-1.4 1-3 3-5z" fill="#FFB020" />
-      <path d="M13.9 4.1c.9 1 1.4 1.7 1.4 2.3 0 .8-.6 1.3-1.4 1.3s-1.4-.5-1.4-1.3c0-.6.5-1.3 1.4-2.3z" fill="#FF7A1A" />
-      <path d="M20.2 6.8c2.1 1.7 2 4.6.2 7.4-2.4 3.8-6.9 6.6-11.4 6.1-2.4-.3-4.2-1.4-4.9-2.9 1.3.4 3.1.2 5-.6 4.2-1.8 7.6-5.1 8.9-8.3.5-1.1 1.4-2.2 2.2-1.7z" fill="#E8462B" />
-      <path d="M20.2 6.8c-.8-.5-1.7.6-2.2 1.7-.5 1.1-1.2 2.3-2.2 3.5.3-2 1.5-4.6 4.4-5.2z" fill="#FF7A5A" opacity=".5" />
-      <path d="M20.6 5.4c1-.6 2.2-.8 3.2-.5-.5 1.1-1.5 2-2.7 2.2-.4.1-.9 0-1.2-.1.2-.6.4-1.2.7-1.6z" fill="#3E8E3E" />
-    </svg>
-  )
-}
-
-export function SpicyBadge({ size = 24, className }: { size?: number; className?: string }) {
-  return (
-    <span aria-label="Achchiq" title="Achchiq"
-      className={`relative inline-flex items-center justify-center shrink-0 ${className || ''}`}
-      style={{ width: size, height: size }}>
-      <IcChili s={size} />
-    </span>
-  )
-}
-
 /* React.memo: kategoriya almashganda Home qayta render bo'lsa ham propsi
    o'zgarmagan kartalar qayta chizilmaydi — ro'yxatdagi "qotish" shundan edi. */
 export const IcWeight = () => (
@@ -948,8 +923,7 @@ export const ProductCard = React.memo(function ProductCard({ p, i = 0 }: { p: Pr
       <div className={`relative aspect-square rounded-[12px] overflow-hidden bg-[var(--sheet)] shrink-0 ${inCart ? 'ring-1 ring-inset ring-[var(--chip-on)]/45' : ''}`}>
         <img ref={imgRef} src={pImg(p) || undefined} alt={pName(p, lang)} loading="lazy" decoding="async" className="w-full h-full object-cover" />
         {wtxt && <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 bg-black/45 text-white text-[11px] font-bold px-2 py-1 rounded-[8px] backdrop-blur-[2px]">{p.weight ? <IcWeight /> : null}{wtxt}</span>}
-        {isSpicy(p) && <SpicyBadge size={26} className="absolute top-2 right-2 tk-spicy-ember bg-black/40 backdrop-blur-[2px] shadow-sm" />}
-        {inCart && !desk && (
+                {inCart && !desk && (
           <span className="absolute top-2 left-2 min-w-[22px] h-[22px] px-1.5 rounded-full bg-[var(--btn)] text-[var(--btn-ink)] text-[12px] font-extrabold grid place-items-center leading-none shadow-[0_3px_8px_-3px_rgba(0,0,0,.35)]">{q}</span>
         )}
       </div>
@@ -1441,8 +1415,7 @@ function DesktopProduct({ p, onClose }: { p: Product; onClose: () => void }) {
               </div>
               <div className="mt-4 flex items-center gap-2">
                 <div className="text-[22px] font-extrabold leading-tight">{pName(p, m.lang)}</div>
-                {isSpicy(p) && <SpicyBadge size={20} />}
-              </div>
+                              </div>
               <NutritionFacts className="mt-3.5" items={m.nutrition} per100={m.t.per100} />
               <ProductDescription className="mt-3.5" text={cleanDesc(pDesc(p, m.lang) || '')} moreLabel={m.t.moreBtn} lessLabel={m.t.lessBtn} />
             </div>
@@ -1716,8 +1689,7 @@ function ProductSheetMobile({ p, onClose }: { p: Product; onClose: () => void })
           </div>
           <div className="mt-3.5 flex items-center gap-2">
             <div className="text-[21px] font-extrabold leading-tight">{pName(p, m.lang)}</div>
-            {isSpicy(p) && <SpicyBadge size={20} />}
-          </div>
+                      </div>
           <NutritionFacts className="mt-3" items={m.nutrition} per100={m.t.per100} />
           <ProductDescription className="mt-3" text={cleanDesc(pDesc(p, m.lang) || '')} moreLabel={m.t.moreBtn} lessLabel={m.t.lessBtn} />
         </div>

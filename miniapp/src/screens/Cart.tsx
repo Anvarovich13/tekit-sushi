@@ -1,10 +1,10 @@
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useStore, pName, pImg, isSpicy, type Product, type ModPick } from '../lib/store'
+import { useStore, pName, pImg, type Product, type ModPick } from '../lib/store'
 import { cartLiveText } from '../lib/i18n'
 import { fmt } from '../lib/money'
 import { haptic } from '../lib/tg'
-import { TopBar, Qty, Empty, BigButton, IcX, IcStore, IcPlus, IcTruck, IcBin, IcBag, QtyStepper, SpicyBadge, setCartPanelOpen } from '../components/ui'
+import { TopBar, Qty, Empty, BigButton, IcX, IcStore, IcPlus, IcTruck, IcBin, IcBag, QtyStepper, setCartPanelOpen } from '../components/ui'
 import { pickupSummary } from '../components/Fulfillment'
 
 /* Savatdagi "qoshimcha qoshish" zonalari: faqat Souslar va Ichimliklar —
@@ -17,7 +17,6 @@ function ExtraChip({ x, lang, t }: { x: Product; lang: any; t: any }) {
     <div className="shrink-0 w-[136px] bg-[var(--panel)] border border-navy-line rounded-[16px] p-2 flex flex-col">
       <div className="relative aspect-square rounded-[12px] overflow-hidden bg-navy-soft">
         <img src={pImg(x) || undefined} alt={pName(x, lang)} loading="lazy" decoding="async" className="w-full h-full object-cover" />
-        {isSpicy(x) && <SpicyBadge size={18} className="absolute top-1.5 right-1.5" />}
       </div>
       <div className="text-[12px] font-bold leading-tight line-clamp-2 mt-1.5">{pName(x, lang)}</div>
       <div className="text-[12px] font-extrabold mt-0.5 whitespace-nowrap">{fmt(x.price)} <span className="text-[9.5px] font-bold text-[var(--mut2)]">UZS</span></div>
@@ -108,9 +107,11 @@ export default function Cart({ variant = 'page', onCheckout }: { variant?: 'page
      (ega qarori, 2026-12-08); savatdagi narsalar takrorlanmaydi. Kategoriya
      nomi uch tilda ham moslashtiriladi; topilmasa avvalgi tartib (birinchi
      ikki kategoriya) ishlaydi. */
+  /* Ega qarori 2026-12-22: qo'shilgan sous/ichimlik stripdan yo'qolmaydi —
+     kartochka joyida qoladi va tugma sonli bosqichga (+/−) aylanadi. Avval
+     savatdagi narsalar chetlatilardi, strip bo'shashi sahifani sakratardi. */
   const extras = React.useMemo(() => {
-    const inCart = new Set(lines.map(l => l.id))
-    const act = products.filter(x => x.active !== false && !inCart.has(x.id))
+    const act = products.filter(x => x.active !== false)
     const all = cats
       .map((c: any) => ({ id: c.id, title: (c as any)[lang] || c.uz || c.id, items: act.filter(x => x.cat === c.id) }))
       .filter((s: any) => s.items.length > 0)
@@ -192,7 +193,6 @@ export default function Cart({ variant = 'page', onCheckout }: { variant?: 'page
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start gap-1.5">
                     <div className="text-[14.5px] font-bold line-clamp-2 flex-1">{pName(l, lang)}</div>
-                    {isSpicy(l) && <SpicyBadge size={18} className="mt-0.5" />}
                   </div>
                   {l.mods && l.mods.length ? (
                     <div className="text-[11.5px] font-semibold text-[var(--mut2)] mt-0.5 leading-tight">

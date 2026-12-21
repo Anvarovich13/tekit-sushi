@@ -2,11 +2,12 @@ import React from 'react'
 import { useStore } from '../lib/store'
 import { lockPageScroll } from '../lib/scrolllock'
 import { API_BASE } from '../lib/api'
-import { tgUser, requestLocation, haptic } from '../lib/tg'
-import { IcPin } from '../components/ui'
+import { tgUser, requestLocation, haptic, hasNativeBack as hasNativeBackBtn } from '../lib/tg'
+import { useBackLayer } from '../lib/backstack'
+import { IcPin, IcChevL } from '../components/ui'
 import OtpModal from '../components/OtpModal'
 
-const input = 'w-full bg-white border border-navy-line rounded-xl px-3.5 py-3 text-[14px] font-medium text-[#101821] outline-none focus:border-navy focus:ring-2 focus:ring-navy/10 placeholder:text-[#A2A9C6]'
+const input = 'w-full bg-[var(--bg2)] border border-navy-line rounded-xl px-3.5 py-3 text-[14px] font-medium text-[var(--ink)] outline-none focus:border-navy focus:ring-2 focus:ring-navy/10'
 
 export default function Onboarding() {
   const { t, user, saveUser, closeOb } = useStore()
@@ -30,6 +31,21 @@ export default function Onboarding() {
      2-qadamga (manzil) o'tamiz. */
   const [confirmOpen, setConfirmOpen] = React.useState(false)
   const [otpOpen, setOtpOpen] = React.useState(false)
+
+  /* Orqaga xatti-harakati: 1-qadamda 0-qadamga qaytamiz, 0-qadamda oynani yopamiz.
+     SMS kod oynasi (OtpModal) o'z qatlamini o'zi boshqaradi. Telegramda (BackButton
+     ishlaydigan versiyada) Telegramning o'z orqaga tugmasi ishlaydi, webda esa
+     headerdagi ko'rinadigan orqaga tugmasi — ikkalasi ham shu funksiyani chaqiradi. */
+  const hasNativeBack = hasNativeBackBtn()
+  const backAction = () => {
+    haptic('light')
+    if (confirmOpen) { setConfirmOpen(false); return }
+    if (step === 1) { setStep(0); return }
+    closeOb()
+  }
+  /* Telegramning native BackButton stekiga yozilamiz: onboarding ochiq turganda
+     "orqaga" aynan shu oynani boshqaradi. */
+  useBackLayer(true, backAction)
 
   React.useEffect(() => {
     const unlock = lockPageScroll()
@@ -96,7 +112,17 @@ export default function Onboarding() {
       <div className="min-h-full flex flex-col">
         <div className="px-5 pt-[calc(var(--sat)+22px)] pb-7 text-white lg:max-w-[620px] lg:mx-auto lg:pt-10">
           <div className="flex items-center justify-between">
-            <div className="w-12 h-12 rounded-2xl bg-white grid place-items-center shadow-lg"><img src="/logo.png" alt="" className="w-8 h-8" /></div>
+            <div className="flex items-center gap-2.5">
+              {/* Webda ko'rinadigan orqaga tugmasi: Telegramda native BackButton bor,
+                  ikki marta chiqmasligi uchun ko'rsatmaymiz (MapPicker bilan bir xil qoida). */}
+              {!hasNativeBack && (
+                <button onClick={backAction} aria-label="Orqaga"
+                  className="w-11 h-11 rounded-2xl bg-white/15 border border-white/25 grid place-items-center text-white press shrink-0">
+                  <IcChevL s={20} />
+                </button>
+              )}
+              <div className="w-12 h-12 rounded-2xl bg-white grid place-items-center shadow-lg"><img src="/logo.png" alt="" className="w-8 h-8" /></div>
+            </div>
             <div className="flex gap-1.5">
               {[0, 1].map(i => (
                 <span key={i} className={`w-2 h-2 rounded-full transition-all ${i <= step ? 'bg-white' : 'bg-white/25'}`} />
@@ -106,22 +132,22 @@ export default function Onboarding() {
           <h1 className="mt-7 text-[26px] font-extrabold leading-tight">{step === 0 ? t.obHi : t.obLocTitle}</h1>
           <p className="mt-1.5 text-[13.5px] text-white/70 font-medium">{step === 0 ? t.obSub1 : t.obLocSub}</p>
         </div>
-        <div className="flex-1 bg-[#F6F7FB] rounded-t-[28px] px-5 pt-6 pb-[calc(env(safe-area-inset-bottom)+28px)] lg:flex-none lg:max-w-[520px] lg:mx-auto lg:rounded-[28px] lg:my-10 lg:pb-8 lg:shadow-[0_24px_60px_-24px_rgba(0,0,0,.45)]">
+        <div className="flex-1 bg-[var(--bg)] rounded-t-[28px] px-5 pt-6 pb-[calc(env(safe-area-inset-bottom)+28px)] lg:flex-none lg:max-w-[520px] lg:mx-auto lg:rounded-[28px] lg:my-10 lg:pb-8 lg:shadow-[0_24px_60px_-24px_rgba(0,0,0,.45)]">
           {step === 0 ? (
             <div className="space-y-3.5 anim-up">
               <div>
-                <div className="text-[12px] font-bold text-[#8A93B8] mb-1.5">{t.yourName}</div>
+                <div className="text-[12px] font-bold text-[var(--mut)] mb-1.5">{t.yourName}</div>
                 <input className={input} value={name} onChange={e => setName(e.target.value)} placeholder={u?.first_name || 'Nurmuhammad'} />
               </div>
               <div>
-                <div className="text-[12px] font-bold text-[#8A93B8] mb-1.5">{t.phone}</div>
+                <div className="text-[12px] font-bold text-[var(--mut)] mb-1.5">{t.phone}</div>
                 <input className={input} type="tel" inputMode="numeric" value={fmtPhone(phoneD)} onChange={e => { let r = e.target.value.replace(/\D/g, '').slice(0, 12); if (r.startsWith('998')) r = r.slice(3); setPhoneD('998' + r.slice(0, 9)) }} placeholder="+998 90 123 45 67" />
               </div>
               <button onClick={() => { if (valid1) { haptic(); setConfirmOpen(true) } }}
-                className={`w-full py-3.5 rounded-2xl text-[14.5px] font-extrabold press transition-all ${valid1 ? 'bg-navy text-white shadow-[0_8px_20px_-6px_rgba(15,30,154,.45)]' : 'bg-white text-[#A2A9C6] border border-navy-line'}`}>
+                className={`w-full py-3.5 rounded-2xl text-[14.5px] font-extrabold press transition-all ${valid1 ? 'bg-navy text-white shadow-[0_8px_20px_-6px_rgba(15,30,154,.45)]' : 'bg-[var(--bg2)] text-[var(--mut3)] border border-navy-line'}`}>
                 {t.obNext}
               </button>
-              <button onClick={() => commit('')} className="w-full py-3 text-[13px] font-bold text-[#8A93B8] press">{t.obSkip}</button>
+              <button onClick={() => commit('')} className="w-full py-3 text-[13px] font-bold text-[var(--mut)] press">{t.obSkip}</button>
             </div>
           ) : (
             <div className="space-y-3.5 anim-up">
@@ -139,20 +165,20 @@ export default function Onboarding() {
               )}
               <textarea className={input + ' min-h-[92px] resize-none'} value={addr} onChange={e => { typedRef.current = true; setAddr(e.target.value); if (locState === 'ok') setLocState('idle') }} placeholder={t.addressPh} />
               {sugs.length > 0 && (
-                <div className="bg-white border border-navy-line rounded-xl overflow-hidden divide-y divide-[#EEF0F8] shadow-[0_12px_28px_-14px_rgba(15,30,154,.3)]">
+                <div className="bg-[var(--bg2)] border border-navy-line rounded-xl overflow-hidden divide-y divide-[var(--line)] shadow-[0_12px_28px_-14px_rgba(15,30,154,.3)]">
                   {sugs.map((sg, i) => (
                     <button key={i} type="button" onClick={() => pickSug(sg)}
-                      className="block w-full text-left px-3.5 py-2.5 text-[13px] font-semibold text-[#101821] hover:bg-[#F6F7FB] press">
+                      className="block w-full text-left px-3.5 py-2.5 text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--soft)] press">
                       <span className="block truncate">{sg.label}</span>
                     </button>
                   ))}
                 </div>
               )}
               <button onClick={() => commit(addr)} disabled={addr.trim().length < 5 || busy}
-                className={`w-full py-3.5 rounded-2xl text-[14.5px] font-extrabold press transition-all ${addr.trim().length >= 5 ? 'bg-navy text-white shadow-[0_8px_20px_-6px_rgba(15,30,154,.45)]' : 'bg-white text-[#A2A9C6] border border-navy-line'}`}>
+                className={`w-full py-3.5 rounded-2xl text-[14.5px] font-extrabold press transition-all ${addr.trim().length >= 5 ? 'bg-navy text-white shadow-[0_8px_20px_-6px_rgba(15,30,154,.45)]' : 'bg-[var(--bg2)] text-[var(--mut3)] border border-navy-line'}`}>
                 {t.obDone}
               </button>
-              <button onClick={() => commit('')} className="w-full py-3 text-[13px] font-bold text-[#8A93B8] press">{t.obSkip}</button>
+              <button onClick={() => commit('')} className="w-full py-3 text-[13px] font-bold text-[var(--mut)] press">{t.obSkip}</button>
             </div>
           )}
         </div>
@@ -161,15 +187,15 @@ export default function Onboarding() {
       {/* 1-qadam: "Raqam to'g'rimi?" tasdiqlash oynasi */}
       {confirmOpen && (
         <div className="fixed inset-0 z-[85] bg-[rgba(16,24,33,.45)] grid place-items-center p-6" onClick={() => setConfirmOpen(false)}>
-          <div className="w-full max-w-[340px] bg-white rounded-3xl p-5 text-center shadow-2xl anim-up" onClick={(e) => e.stopPropagation()}>
-            <div className="text-[16px] font-extrabold text-[#101821]">{t.obConfirmTitle}</div>
+          <div className="w-full max-w-[340px] bg-[var(--bg2)] rounded-3xl p-5 text-center shadow-2xl anim-up" onClick={(e) => e.stopPropagation()}>
+            <div className="text-[16px] font-extrabold text-[var(--ink)]">{t.obConfirmTitle}</div>
             <div className="mt-1.5 text-[18px] font-extrabold tracking-wide text-navy">{fmtPhone(phoneD)}</div>
             <button onClick={() => { setConfirmOpen(false); setOtpOpen(true) }}
               className="mt-4 w-full py-3 rounded-2xl bg-navy text-white text-[14px] font-extrabold press">
               {t.obConfirmYes}
             </button>
             <button onClick={() => setConfirmOpen(false)}
-              className="mt-2 w-full py-2.5 rounded-2xl bg-white border border-navy-line text-[#8A93B8] text-[13px] font-bold press">
+              className="mt-2 w-full py-2.5 rounded-2xl bg-[var(--bg2)] border border-navy-line text-[var(--mut)] text-[13px] font-bold press">
               {t.obConfirmEdit}
             </button>
           </div>

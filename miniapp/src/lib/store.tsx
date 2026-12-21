@@ -20,27 +20,15 @@ export type Product = {
   old_price?: number | null; sale_percent?: number; sale_active?: boolean
   mods?: ModGroup[]
 }
-/* Achchiq bo'limi: admin panelda 'spicy' belgisi bor — u qat'iy hukmron.
-   Eski qatorlarda belgi hali yo'q (null), shuning uchun nom bo'yicha aniqlanadi
-   (chili, spaysi, kimchi, o'tkir). Uchala til nomlari birgalikda tekshiriladi,
-   shuning uchun til almashtirsa ham ishlaydi. */
-const SPICY_RE = /chili|spaysi|spicy|achchiq|kimchi|кимчи|спайси|остр/i
-export function isSpicy(p: Product): boolean {
-  if (p.spicy === true) return true
-  if (p.spicy === false) return false
-  return SPICY_RE.test(`${p.t_uz || ''} ${p.t_ru || ''} ${p.t_en || ''}`)
-}
-
-/* Kategoriya bo'yicha filtrlash: 'spicy' — virtual kategoriya (barcha
-   achchiq mahsulotlar, o'z cat maydonidan qat'i nazar), qolganlari o'z
-   cat maydoni bo'yicha. */
+/* Kategoriya bo'yicha filtrlash. Ega qarori 2026-12-22: "Achchiq" bo'limi va
+   belgisi butunlay olib tashlandi — iiko bunday kategoriyani bilmaydi, menyuda
+   faqat iikodan kelgan kategoriyalar ishlaydi. */
 export function inCat(p: Product, cat: string): boolean {
-  return cat === 'spicy' ? isSpicy(p) : p.cat === cat
+  return p.cat === cat
 }
 
 export const CATS = [
   { id: 'hit', uz: 'Xitlar', ru: 'Хиты', en: 'Best sellers', emoji: '🔥' },
-  { id: 'spicy', uz: 'Achchiq', ru: 'Острое', en: 'Spicy' },
   { id: 'set', uz: 'Setlar', ru: 'Сеты', en: 'Sets', emoji: '🍱' },
   { id: 'roll', uz: 'Rollar', ru: 'Роллы', en: 'Rolls', emoji: '🍣' },
   { id: 'sushi', uz: 'Sushi', ru: 'Суши', en: 'Sushi', emoji: '🍥' },
