@@ -89,7 +89,10 @@ export function checkMulticardSign(body) {
   const a = Number(body.amount) || 0;
   let expected;
   if (body.status != null) {
-    // webhook (holat o'zgarishi), Multicard docs: sha1("{uuid}{invoice_id}{amount}{secret}")
+    // webhook (holat o'zgarishi), docs 2026-09: md5("{uuid}{amount}{secret}")
+    const w = crypto.createHash('md5').update(`${body.uuid}${a}${secret}`).digest('hex');
+    if (safeEqual(s, w)) return true;
+    // eski shakl ham qabul qilamiz: sha1("{uuid}{invoice_id}{amount}{secret}")
     const inv = body.invoice_id == null ? '' : body.invoice_id;
     expected = crypto.createHash('sha1').update(`${body.uuid}${inv}${a}${secret}`).digest('hex');
   } else {
