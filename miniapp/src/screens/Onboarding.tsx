@@ -4,6 +4,7 @@ import { lockPageScroll } from '../lib/scrolllock'
 import { API_BASE } from '../lib/api'
 import { tgUser, requestLocation, haptic } from '../lib/tg'
 import { IcPin } from '../components/ui'
+import OtpModal from '../components/OtpModal'
 
 const input = 'w-full bg-white border border-navy-line rounded-xl px-3.5 py-3 text-[14px] font-medium text-[#101821] outline-none focus:border-navy focus:ring-2 focus:ring-navy/10 placeholder:text-[#A2A9C6]'
 
@@ -24,36 +25,39 @@ export default function Onboarding() {
   const [busy, setBusy] = React.useState(false)
   const [locState, setLocState] = React.useState<'idle' | 'ok' | 'fail'>(user?.addr ? 'ok' : 'idle')
 
-  // Telegram orqali raqam ulashish (web_app_request_phone): foydalanuvchi tasdiqlasa
-  // raqam BOTga contact sifatida keladi, webhook uni bot_users.phone ga yozadi.
-  const [tgPh, setTgPh] = React.useState<'idle' | 'sent' | 'fail'>('idle')
-  const askTgPhone = React.useCallback(() => {
-    const wa: any = (window as any).Telegram?.WebApp
-    if (!wa?.requestPhone) { setTgPh('fail'); return }
-    try {
-      const h = (e: any) => {
-        const st = typeof e === 'string' ? e : (e?.status || e?.detail?.status)
-        try { wa.offEvent('phoneRequested', h) } catch {}
-        if (st === 'sent') {
-          setTgPh('sent'); haptic('success')
-          setTimeout(async () => {
-            try {
-              const r = await fetch('/api/me', { headers: { 'X-Init-Data': wa.initData } })
-              const j = r.ok ? await r.json() : null
-              if (j?.ok && j.phone) setPhoneD('998' + digitsOf(j.phone))
-            } catch {}
-          }, 1500)
-        } else setTgPh('fail')
-      }
-      wa.onEvent('phoneRequested', h)
-      wa.requestPhone()
-    } catch { setTgPh('fail') }
-  }, [])
+  /* Raqam tasdiqlash oqimi: "Davom etish" bosilganda avval popup ("Raqam to'g'rimi?"),
+     tasdiqlangach SMS kod kiritish oynasi (OtpModal) ochiladi. Kod to'g'ri kelsa
+     2-qadamga (manzil) o'tamiz. */
+  const [confirmOpen, setConfirmOpen] = React.useState(false)
+  const [otpOpen, setOtpOpen] = React.useState(false)
 
   React.useEffect(() => {
     const unlock = lockPageScroll()
         return () => { unlock() }
   }, [])
+
+  /* Manzil qidiruvi: foydalanuvchi yozgan sari /api/geocode?q=... (Nominatim,
+     Toshkent chegarasida) so'rov yuboriladi, 350ms debounce bilan. Taklifni
+     tanlaganda manzil ham, koordinatalar ham o'rnatiladi (Millennium uchun lat/lon
+     kerak). Faqat QO'LDA yozilganda qidiriladi: aniqlash (detect) yoki taklif
+     tanlash orqali qo'yilgan manzilni qayta qidirmaymiz (typedRef shuni nazorat qiladi). */
+  const typedRef = React.useRef(false)
+  const searchSeq = React.useRef(0)
+  const [sugs, setSugs] = React.useState<{ label: string; lat: number; lon: number }[]>([])
+  React.useEffect(() => {
+    if (step !== 1 || !typedRef.current) return
+    const q = addr.trim()
+    if (q.length < 3) { setSugs([]); return }
+    const seq = ++searchSeq.current
+    const tm = setTimeout(async () => {
+      try {
+        const r = await fetch(`${API_BASE}/api/geocode?q=${encodeURIComponent(q)}`)
+        const j = r.ok ? await r.json() : null
+        if (seq === searchSeq.current) setSugs(j?.ok && Array.isArray(j.results) ? j.results : [])
+      } catch { if (seq === searchSeq.current) setSugs([]) }
+    }, 350)
+    return () => clearTimeout(tm)
+  }, [addr, step])
 
   const detect = React.useCallback(async () => {
     setBusy(true)
@@ -74,6 +78,13 @@ export default function Onboarding() {
   }, [step])
 
   const valid1 = name.trim().length > 1 && okPh(phoneD)
+  /* Taklif tanlandi: manzil matni + koordinatalar birga o'rnatiladi */
+  const pickSug = (sg: { label: string; lat: number; lon: number }) => {
+    typedRef.current = false
+    setAddr(sg.label); setCoords({ lat: sg.lat, lon: sg.lon })
+    setSugs([]); setLocState('ok'); haptic('success')
+  }
+
   const commit = (a: string) => {
     haptic('success')
     saveUser({ tg_id: u?.id, name: name.trim() || u?.first_name || 'Mijoz', phone: '+998' + to9(phoneD), addr: a.trim(), lat: coords?.lat, lon: coords?.lon })
@@ -106,16 +117,7 @@ export default function Onboarding() {
                 <div className="text-[12px] font-bold text-[#8A93B8] mb-1.5">{t.phone}</div>
                 <input className={input} type="tel" inputMode="numeric" value={fmtPhone(phoneD)} onChange={e => { let r = e.target.value.replace(/\D/g, '').slice(0, 12); if (r.startsWith('998')) r = r.slice(3); setPhoneD('998' + r.slice(0, 9)) }} placeholder="+998 90 123 45 67" />
               </div>
-              {!!u && (
-                <div>
-                  <button onClick={askTgPhone} type="button"
-                    className={`w-full py-2.5 rounded-xl border border-navy-line bg-white text-[13px] font-bold press ${tgPh === 'sent' ? 'text-emerald-600 border-emerald-300' : 'text-navy'}`}>
-                    {tgPh === 'sent' ? t.obTgSent : t.obTgPhone}
-                  </button>
-                  {tgPh === 'fail' && <div className="mt-1 text-center text-[11.5px] font-semibold text-amber-600">{t.obTgFail}</div>}
-                </div>
-              )}
-              <button onClick={() => { if (valid1) { haptic(); setStep(1) } }}
+              <button onClick={() => { if (valid1) { haptic(); setConfirmOpen(true) } }}
                 className={`w-full py-3.5 rounded-2xl text-[14.5px] font-extrabold press transition-all ${valid1 ? 'bg-navy text-white shadow-[0_8px_20px_-6px_rgba(15,30,154,.45)]' : 'bg-white text-[#A2A9C6] border border-navy-line'}`}>
                 {t.obNext}
               </button>
@@ -135,7 +137,17 @@ export default function Onboarding() {
                   {locState === 'ok' ? t.obLocOk : t.obLocFail}
                 </div>
               )}
-              <textarea className={input + ' min-h-[92px] resize-none'} value={addr} onChange={e => setAddr(e.target.value)} placeholder={t.addressPh} />
+              <textarea className={input + ' min-h-[92px] resize-none'} value={addr} onChange={e => { typedRef.current = true; setAddr(e.target.value); if (locState === 'ok') setLocState('idle') }} placeholder={t.addressPh} />
+              {sugs.length > 0 && (
+                <div className="bg-white border border-navy-line rounded-xl overflow-hidden divide-y divide-[#EEF0F8] shadow-[0_12px_28px_-14px_rgba(15,30,154,.3)]">
+                  {sugs.map((sg, i) => (
+                    <button key={i} type="button" onClick={() => pickSug(sg)}
+                      className="block w-full text-left px-3.5 py-2.5 text-[13px] font-semibold text-[#101821] hover:bg-[#F6F7FB] press">
+                      <span className="block truncate">{sg.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <button onClick={() => commit(addr)} disabled={addr.trim().length < 5 || busy}
                 className={`w-full py-3.5 rounded-2xl text-[14.5px] font-extrabold press transition-all ${addr.trim().length >= 5 ? 'bg-navy text-white shadow-[0_8px_20px_-6px_rgba(15,30,154,.45)]' : 'bg-white text-[#A2A9C6] border border-navy-line'}`}>
                 {t.obDone}
@@ -145,6 +157,28 @@ export default function Onboarding() {
           )}
         </div>
       </div>
+
+      {/* 1-qadam: "Raqam to'g'rimi?" tasdiqlash oynasi */}
+      {confirmOpen && (
+        <div className="fixed inset-0 z-[85] bg-[rgba(16,24,33,.45)] grid place-items-center p-6" onClick={() => setConfirmOpen(false)}>
+          <div className="w-full max-w-[340px] bg-white rounded-3xl p-5 text-center shadow-2xl anim-up" onClick={(e) => e.stopPropagation()}>
+            <div className="text-[16px] font-extrabold text-[#101821]">{t.obConfirmTitle}</div>
+            <div className="mt-1.5 text-[18px] font-extrabold tracking-wide text-navy">{fmtPhone(phoneD)}</div>
+            <button onClick={() => { setConfirmOpen(false); setOtpOpen(true) }}
+              className="mt-4 w-full py-3 rounded-2xl bg-navy text-white text-[14px] font-extrabold press">
+              {t.obConfirmYes}
+            </button>
+            <button onClick={() => setConfirmOpen(false)}
+              className="mt-2 w-full py-2.5 rounded-2xl bg-white border border-navy-line text-[#8A93B8] text-[13px] font-bold press">
+              {t.obConfirmEdit}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 2-qadam: SMS kod oynasi (kod avtomatik yuboriladi, qayta yuborish ham bor) */}
+      <OtpModal open={otpOpen} onClose={() => setOtpOpen(false)} phoneD={to9(phoneD)} name={name.trim()}
+        onVerified={() => { setOtpOpen(false); haptic('success'); setStep(1) }} />
     </div>
   )
 }
