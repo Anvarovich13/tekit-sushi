@@ -6,7 +6,9 @@ import { safeEqual } from './_verify.js';
 // POST /payment/invoice -> checkout_url (to'lov sahifasi).
 // Callback sign: success uchun md5("{store_id}{invoice_id}{amount}{secret}"),
 // webhook holati uchun md5("{uuid}{amount}{secret}").
-const APP_ORIGIN = process.env.APP_ORIGIN || '';
+// return_url va callback_url shu manzildan quriladi; .env.example shartnomasiga ko'ra
+// APP_ORIGIN bo'sh bo'lsa WEBAPP_URL (bot xabarlaridagi mini app manzili) ishlatiladi.
+const APP_ORIGIN = (process.env.APP_ORIGIN || process.env.WEBAPP_URL || '').replace(/\/+$/, '');
 const MC_API = (process.env.MULTICARD_API_URL || 'https://mesh.multicard.uz').replace(/\/+$/, '');
 const MC_LANG = process.env.MULTICARD_LANG || 'ru';
 

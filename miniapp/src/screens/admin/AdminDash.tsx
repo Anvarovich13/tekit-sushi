@@ -279,6 +279,7 @@ function Body() {
         </>
       )}
       <SettingsSection />
+      <PaymentSection />
     </div>
   )
 }
@@ -348,6 +349,64 @@ function SettingsSection() {
             {busy ? t.aFulSaving : t.aFulSave}
           </button>
           {msg && <span className="text-[12.5px] font-bold a-ok-text">{msg}</span>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* To'lov holati: Multicard konfiguratsiyasi faqat O'QISH uchun ko'rsatiladi.
+   Kalitlar Coolify env'da saqlanadi (panel ularni o'zgartira olmaydi), sir qaytmaydi.
+   Admin bu yerdan Multicard kabinetiga ro'yxatdan o'tkazish kerak bo'lgan
+   callback/return URL'larni nusxalaydi. */
+function PaymentSection() {
+  const { t } = useStore()
+  const a = useAdmin()
+  const [p, setP] = React.useState<any>(null)
+
+  React.useEffect(() => {
+    if (!a.ready) return
+    let dead = false
+    fetch('/api/admin?action=settings', { headers: a.h() })
+      .then(r => (r.ok ? r.json() : null))
+      .then(j => { if (!dead && j?.ok) setP(j.payment || null) })
+      .catch(() => {})
+    return () => { dead = true }
+  }, [a.ready])
+
+  // Qatorlar: matnli qiymat + url bo'lsa nusxalash tugmasi
+  const rows: { label: string; v: string; url?: boolean }[] = p ? [
+    { label: t.aPayProvider, v: p.provider === 'multicard' ? 'Multicard' : p.provider === 'manual' ? t.aPayManual : p.provider },
+    { label: t.aPayStatus, v: p.configured ? t.aPayOn : p.provider === 'multicard' ? t.aPayOff : t.aPayManualOn },
+    { label: t.aPayApi, v: p.api_host || 'https://mesh.multicard.uz' },
+    { label: t.aPayStore, v: p.store_id || '—' },
+    { label: t.aPayCallback, v: p.callback_url || '—', url: true },
+    { label: t.aPayReturn, v: p.return_url || '—', url: true },
+  ] : []
+
+  function copy(v: string) {
+    try { navigator.clipboard.writeText(v) } catch {}
+  }
+
+  return (
+    <div className="px-4 mt-3">
+      <div className="bg-[var(--panel)] border border-navy-line rounded-[20px] p-4">
+        <div className="text-[13.5px] font-extrabold">{t.aPayTitle}</div>
+        <div className="mt-1.5 text-[12px] font-medium text-[var(--mut)] leading-snug">{t.aPayHint}</div>
+        <div className="mt-3 space-y-2">
+          {rows.map(({ label, v, url }) => (
+            <div key={label} className="flex items-center gap-2 text-[12.5px]">
+              <span className="w-28 shrink-0 font-bold text-[var(--mut)]">{label}</span>
+              <span className={`flex-1 min-w-0 truncate font-semibold ${v === t.aPayOff ? 'text-amber-600' : ''}`}>{v}</span>
+              {url && v !== '—' && (
+                <button type="button" onClick={() => copy(v)}
+                  className="press shrink-0 text-[11.5px] font-extrabold text-[var(--acc)] px-2 py-1 rounded-lg bg-navy-soft">
+                  {t.aPayCopy}
+                </button>
+              )}
+            </div>
+          ))}
+          {!p && <div className="text-[12.5px] font-semibold text-[var(--mut)]">…</div>}
         </div>
       </div>
     </div>

@@ -481,7 +481,9 @@ export default async (req, res) => {
         void notifyUser(tgId, `<b>Buyurtma #${row.id} qabul qilindi</b>\n${lines}\n\nJami: ${grandTotal.toLocaleString('ru-RU')} so'm${deliveryFee ? `\nYetkazib berish: ${deliveryFee.toLocaleString('ru-RU')} so'm` : ''}${coinsLine}\nTo'lov: ${payTxt}\n\nTasdiqlash haqida alohida xabar beramiz. Rahmat! \u2764\uFE0F`).catch(() => {});
       }
     }
-    return res.status(201).json({ ok: true, order_id: row.id, created_at: row.created_at, total: payable, grand_total: grandTotal, payable, coins_used: coinsUsed, delivery_fee: deliveryFee, duplicate , pay_url: (payInfo && payInfo.pay_url) || null });
+    // pay_status: createPayment ning holati (pending/unconfigured/error) — frontend havola
+// ochilmasa mijozga to'g'ri xabar ko'rsatish uchun.
+return res.status(201).json({ ok: true, order_id: row.id, created_at: row.created_at, total: payable, grand_total: grandTotal, payable, coins_used: coinsUsed, delivery_fee: deliveryFee, duplicate , pay_url: (payInfo && payInfo.pay_url) || null, pay_status: (payInfo && payInfo.status) || null });
   } catch (e) {
     console.error('order insert error', e);
     return res.status(500).json({ ok: false, error: 'Server xatosi', stage: 'late' });
