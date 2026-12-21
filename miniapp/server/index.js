@@ -17,7 +17,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { recordReviewClick } from '../api/_reviews.js';
 import { getPool } from '../api/_db.js';
-import { createDelivery } from '../api/_delivery.js';
+import { createDelivery, addrNoteFrom } from '../api/_delivery.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const apiDir = path.join(__dirname, '..', 'api');
@@ -27,9 +27,14 @@ const app = express();
 app.disable('x-powered-by');
 
 // vercel.json bilan bir xil xavfsizlik sarlavhalari
+/* CSP Report-Only: hozircha faqat HISOBOT beradi, hech narsani bloklamaydi.
+   Bir hafta brauzer konsolida ogohlantirmasiz chiqsa, Report-Only so'zini
+   olib tashlab majburiy qilamiz. */
+const CSP_REPORT_ONLY = "default-src 'self'; script-src 'self' 'unsafe-inline' https://telegram.org https://*.telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-src https://oauth.telegram.org https://telegram.org; frame-ancestors 'self' https://*.telegram.org https://telegram.org; object-src 'none'; base-uri 'self'";
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Content-Security-Policy-Report-Only', CSP_REPORT_ONLY);
   next();
 });
 
@@ -123,7 +128,8 @@ setInterval(async () => {
     const provider = (process.env.DELIVERY_PROVIDER || 'own').trim().toLowerCase();
     if (provider === 'millennium') {
       const due = await getPool().query(
-        `SELECT id, address, phone, name, note, addr_note, status_note, total FROM orders
+        `SELECT id, address, phone, name, note, status_note, total,
+                to_jsonb(orders)->'addr_details' AS addr_details FROM orders
          WHERE delivery_type='delivery' AND delivery_status IS NULL
            AND delivery_external_id IS NULL
            AND dispatch_at IS NOT NULL AND dispatch_at <= now()
@@ -131,6 +137,7 @@ setInterval(async () => {
          ORDER BY dispatch_at LIMIT 5`);
       for (const o of due.rows) {
         try {
+          o.addr_note = addrNoteFrom(o.addr_details);
           const d = await createDelivery(o);
           if (d.external_id) {
             await getPool().query('UPDATE orders SET delivery_external_id=$1, delivery_status=$2 WHERE id=$3',

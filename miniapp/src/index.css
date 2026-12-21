@@ -261,7 +261,7 @@ input:-webkit-autofill, textarea:-webkit-autofill, select:-webkit-autofill {
   /* Pastki chiziq bitta silliq yoy: chap va o'ng yarmi birlashib o'rtada eng
      past nuqtaga keladi (ega qarori 2026-12-08). padding-bottom yoy chiplarga
      tegib kesilmasligi uchun. */
-  border-radius: 0 0 50% 50% / 0 0 16px 16px;
+  border-radius: 0 0 36px 36px;
   padding-bottom: 24px; }
 .tk-hdr-blue .tk-search-btn { background: var(--hdr-chip); border-color: var(--hdr-chip-line); color: #fff; }
 .tk-hdr-blue .tk-search-btn:hover { color: #fff; background: var(--hdr-chip-hover); }
@@ -456,6 +456,10 @@ html[data-theme='dark'] .a-bad-text { color: #f87171; }
   --bg:#12151A; --bg2:#15181C; --panel:#1E2228; --sheet:#171B21; --soft:#1E2228;
   --line:#262A30; --line2:#2F333A;
 }
+
+/* Admin: sahifa qisqa bo'lsa ham html fonidagi brend ko'k ko'rinib qolmasin —
+   konteyner to'liq balandlikda o'z foni bilan bo'yaladi. */
+.tk-admin { min-height: 100dvh; background: var(--bg); }
 
 /* admin panel: 6 ta tab bilan bir xil pill indikator */
 .tk-tab-pill-6 .tk-tab-ind { width: calc((100% - 14px) / 6); }

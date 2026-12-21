@@ -6,9 +6,8 @@ import { custLogout } from '../lib/api'
 import { TGA, haptic } from '../lib/tg'
 import { fmt } from '../lib/money'
 import { MapLinksModal } from '../components/Fulfillment'
-import { TopBar, IcPin, Sheet, IcClock, IcTruck, IcInfo, IcMail, IcLock, IcChevR, ThemeToggle, FlagOf } from '../components/ui'
+import { TopBar, IcPin, Sheet, IcTruck, IcInfo, IcMail, IcLock, IcChevR, ThemeToggle, FlagOf, LangSheet, IcMoon } from '../components/ui'
 import { LANGS } from '../lib/i18n'
-import History from './History'
 import MapPicker from '../components/MapPicker'
 
 const ROW_ICON: Record<string, React.ReactNode> = {
@@ -18,13 +17,11 @@ const ROW_ICON: Record<string, React.ReactNode> = {
   about: <IcInfo s={21} />,
 }
 
-export default function Profile({ variant = 'page', onHistory }: { variant?: 'page' | 'panel'; onHistory?: () => void }) {
-  const { t, lang, setLang, myOrders, favs, role, user, openOb, ff, cust, setCust, saveUser, showToast, coins } = useStore()
+export default function Profile({ variant = 'page' }: { variant?: 'page' | 'panel' }) {
+  const { t, lang, setLang, role, user, openOb, ff, cust, setCust, saveUser, showToast, coins } = useStore()
   const kindLabel = (k: string) => (t as any)['coinsKind_' + k] || k
   /* Coin progressi: 20 000 coin chegarasiga (bepul yetkazib berish progressi uslubida) */
   const pct = coins ? Math.min(1, Math.max(0, coins.balance) / 20000) : 0
-  /* Keyingi buyurtmada qancha coin yig'iladi: oxirgi buyurtma summasining 1,5% */
-  const est = myOrders.length && myOrders[0].sum > 0 ? Math.round(myOrders[0].sum * 0.015) : 0
   const nav = useNavigate()
   const [sheet, setSheet] = React.useState<null | 'branches' | 'contacts' | 'delivery' | 'about'>(null)
   const [mapFor, setMapFor] = React.useState<Branch | null>(null)
@@ -97,10 +94,10 @@ export default function Profile({ variant = 'page', onHistory }: { variant?: 'pa
   /* Webda profilga kirish: telefon SMS kod bilan tasdiqlanadi.
      Telegramda shaxs initData bilan tasdiqlangan — onboarding yetarli. */
   const [otpOpen, setOtpOpen] = React.useState(false)
+  /* Til va mavzu: mobil headerdan profilga ko'chirildi (ega qarori 2026-12-08) */
+  const [langOpen, setLangOpen] = React.useState(false)
   /* Yetkazib berish manzili qatorini bosganda xarita ochiladi */
   const [addrOpen, setAddrOpen] = React.useState(false)
-  /* Tarix alohida sahifa emas: profilning o'zida modul sifatida ochiladi */
-  const [histOpen, setHistOpen] = React.useState(false)
   const inTg = !!(TGA as any)?.initData
   const titles: Record<string, string> = { branches: t.pBranches, contacts: t.pContacts, delivery: t.pDeliveryPay, about: t.pAbout }
 
@@ -123,14 +120,14 @@ export default function Profile({ variant = 'page', onHistory }: { variant?: 'pa
             Balans 20 000 coin dan oshsa buyurtmada ishlatiladi. Modul doim ko'rinadi,
             bepul yetkazib berish progressi uslubidagi to'plash progressi bilan. */}
         {coins && (
-          <div className="bg-navy-soft border border-navy/20 rounded-[18px] px-4 py-3.5 mb-2.5">
+          <div className="mt-2.5 bg-navy-soft border border-navy/20 rounded-[18px] px-4 py-3.5 mb-2.5">
             <div className="flex items-center justify-between">
               <div>
                 <div className="text-[11.5px] font-bold text-[var(--mut2)] uppercase tracking-wide">{t.coinsTitle}</div>
                 <div className="text-[20px] font-extrabold leading-tight">{fmt(coins.balance)} <span className="text-[13px] font-bold text-[var(--mut2)]">coin</span></div>
               </div>
-              <div className="w-9 h-9 rounded-full bg-navy text-white grid place-items-center" aria-hidden>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/></svg>
+<div className="w-12 h-12 rounded-full grid place-items-center shrink-0" style={{ background: '#F2A93B', boxShadow: 'inset 0 0 0 2.5px rgba(255,255,255,.55)' }} aria-hidden>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><line x1="12" y1="2" x2="12" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
               </div>
             </div>
             {/* 20 000 coin chegarasiga progress: faqat balans yetmasa mazmunli */}
@@ -141,7 +138,6 @@ export default function Profile({ variant = 'page', onHistory }: { variant?: 'pa
               {coins.can_spend ? t.coinsReady : t.coinsLeftToUse.replace('{n}', fmt(Math.max(0, 20000 - coins.balance)))}
             </div>
             <div className="mt-0.5 text-[12px] font-semibold text-[var(--mut2)]">{t.coinsHint}</div>
-            {est > 0 && <div className="mt-0.5 text-[12px] font-bold text-emerald-600">{t.coinsNext.replace('{n}', fmt(est))}</div>}
             {coins.history.length > 0 && (
               <div className="mt-3 space-y-2 border-t border-navy-line pt-2.5">
                 {coins.history.slice(0, 3).map((h, i) => (
@@ -156,16 +152,6 @@ export default function Profile({ variant = 'page', onHistory }: { variant?: 'pa
             )}
           </div>
         )}
-        <button onClick={() => { haptic('light'); if (panel && onHistory) onHistory(); else setHistOpen(true) }}
-          className="mt-4 w-full bg-[var(--panel)] border border-navy-line rounded-[18px] px-4 py-3.5 flex items-center gap-3.5 active:bg-navy-soft transition-colors"
-        >
-          <span className="text-[var(--mut2)]">
-            <IcClock s={21} />
-          </span>
-          <span className="text-[14.5px] font-bold flex-1 text-left">{t.historyTitle}</span>
-          <span style={{ color: "var(--ink3)", display: "grid" }}><IcChevR s={16} /></span>
-        </button>
-
         <div className="mt-2.5 bg-[var(--panel)] border border-navy-line rounded-[18px] overflow-hidden">
           {rows.map((r, i) => (
             <React.Fragment key={r.id}>
@@ -179,6 +165,25 @@ export default function Profile({ variant = 'page', onHistory }: { variant?: 'pa
             </React.Fragment>
           ))}
         </div>
+
+        {/* Til va mavzu: mobil headerdan profilga ko'chirildi (ega qarori 2026-12-08).
+            Boshqa qatorlar bilan bir xil ro'yxat uslubi, yorliqlari aniq. */}
+        <div className="mt-3 bg-[var(--panel)] border border-navy-line rounded-[18px] overflow-hidden">
+          <button onClick={() => { haptic('light'); setLangOpen(true) }}
+            className="w-full text-left px-4 py-3.5 flex items-center gap-3.5 active:bg-navy-soft transition-colors">
+            <span className="text-[var(--mut2)] shrink-0"><FlagOf l={lang} s={20} /></span>
+            <span className="text-[14.5px] font-bold flex-1">{t.language}</span>
+            <span className="text-[13.5px] font-extrabold text-[var(--mut2)]">{lang.toUpperCase()}</span>
+            <span style={{ color: "var(--ink3)", display: "grid" }}><IcChevR s={16} /></span>
+          </button>
+          <div className="h-px bg-navy-line mx-4" />
+          <div className="px-4 py-3.5 flex items-center gap-3.5">
+            <span className="text-[var(--mut2)] shrink-0"><IcMoon s={20} /></span>
+            <span className="text-[14.5px] font-bold flex-1">{t.themeShort}</span>
+            <ThemeToggle />
+          </div>
+        </div>
+        <LangSheet open={langOpen} onClose={() => setLangOpen(false)} />
 
         {cust && !inTg && (
           <button
@@ -201,27 +206,13 @@ export default function Profile({ variant = 'page', onHistory }: { variant?: 'pa
           </button>
         )}
 
-                <div className="mt-3 bg-[var(--panel)] border border-navy-line rounded-[18px] p-4 space-y-2.5">
-          {[
-            { k: t.tabOrders, v: String(myOrders.length) },
-            { k: t.favTitle, v: String(favs.length) },
-          ].map(r => (
-            <div key={r.k} className="flex justify-between text-[13.5px] font-semibold">
-              <span className="text-[var(--mut2)]">{r.k}</span><span className="font-extrabold">{r.v}</span>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-3 text-center text-[11px] font-medium text-[var(--mut2)]">
-          Tekit Sushi · v1.0
+<div className="mt-5 text-center text-[11.5px] font-semibold text-[var(--mut2)]">
+          Tekit Sushi · V 1.2.5
         </div>
       </div>
 
       <Sheet open={!!sheet} onClose={() => setSheet(null)} title={sheet ? titles[sheet] : ''}>
         {sheetBody()}
-      </Sheet>
-      <Sheet open={histOpen} onClose={() => setHistOpen(false)} title={t.historyTitle}>
-        <History variant="panel" />
       </Sheet>
       <MapLinksModal branch={mapFor} onClose={() => setMapFor(null)} />
 

@@ -101,10 +101,8 @@ function Body() {
   const statLine = (c?: any) => (c ? `${t.aRevOpens}: ${c.total ?? 0} · ${t.aRevToday}: ${c.today ?? 0}` : '')
 
   const miniBtn = 'h-[42px] px-3 rounded-[14px] border text-[12px] font-extrabold whitespace-nowrap'
-  const accentStyle = { background: 'color-mix(in srgb, var(--btn) 14%, transparent)', borderColor: 'color-mix(in srgb, var(--btn) 50%, transparent)' } as React.CSSProperties
-
-  const permRow = (chip: string, label: string, link: string, kind: 'tg' | 'web') => (
-    <div className="border rounded-[18px] px-4 py-2.5" style={accentStyle}>
+    const permRow = (chip: string, label: string, link: string, kind: 'tg' | 'web') => (
+    <div className="bg-[var(--panel)] border border-navy-line rounded-[18px] px-4 py-2.5">
       <div className="flex items-center gap-2">
         <span className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[var(--btn)] border border-[var(--btn)] rounded-full px-2 py-0.5 shrink-0">{chip}</span>
         <span className="flex-1 truncate text-[13px] font-extrabold text-[var(--ink)]">{label}</span>

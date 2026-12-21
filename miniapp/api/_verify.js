@@ -82,9 +82,16 @@ function ensureRateTable() {
   return rateTableReady;
 }
 
-function ipKey(req) {
-  return (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'x').toString().split(',')[0].trim();
+// Mijoz IP: X-Forwarded-For'ning BIRINCHI qiymatini mijoz o'zi yozib yuborishi
+// mumkin (limitni aylanib o'tish). Proksi (Traefik/Vercel) qo'ygan X-Real-Ip,
+// bo'lmasa XFF'ning OXIRGI (proksi qo'shgan) qiymati ishlatiladi.
+export function clientIp(req) {
+  const real = String(req.headers['x-real-ip'] || '').trim();
+  if (real) return real;
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return xff[xff.length - 1] || req.socket?.remoteAddress || 'x';
 }
+const ipKey = clientIp;
 
 const keyOf = (req, key) => `${key}:${ipKey(req)}`;
 
@@ -136,6 +143,14 @@ export async function rateLimit(req, key, max, windowMs) {
   return res.count <= max;
 }
 
+// IP ga bog'liq bo'lmagan limit (masalan Telegram foydalanuvchi ID bo'yicha).
+// true = ruxsat.
+export async function rateLimitKey(key, max, windowMs) {
+  const res = await bump(key, windowMs);
+  if (res == null) return memBump(memHits, key, windowMs).length <= max;
+  return res.count <= max;
+}
+
 // true = bloklangan (oynada kamida max marta xato bo'lgan)
 export async function failGuard(req, key, max = 8, windowMs = 15 * 60 * 1000) {
   const k = keyOf(req, key);
@@ -161,7 +176,9 @@ export async function recordFail(req, key) {
   memBump(memFails, k, 15 * 60 * 1000); // zaxira
 }
 
-export const APP_ORIGIN = process.env.WEBAPP_ORIGIN || 'https://tekit-sushi-miniapp.vercel.app';
+function originOf(u) { try { return new URL(u).origin; } catch { return ''; } }
+export const APP_ORIGIN = process.env.WEBAPP_ORIGIN
+  || originOf(process.env.APP_ORIGIN) || originOf(process.env.WEBAPP_URL) || 'https://app.tekit.uz';
 export function cors(res, methods = 'GET, POST, OPTIONS') {
   res.setHeader('Access-Control-Allow-Origin', APP_ORIGIN);
   res.setHeader('Access-Control-Allow-Methods', methods);

@@ -39,7 +39,7 @@ export default async (req, res) => {
 async function quoteHandler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ ok: false });
-  if (!rateLimit(req, 'dq', 30, 60 * 1000)) return res.status(429).json({ ok: false });
+  if (!(await rateLimit(req, 'dq', 30, 60 * 1000))) return res.status(429).json({ ok: false });
 
   const b = req.method === 'POST' ? (req.body || {}) : req.query;
   const subtotal = Math.max(0, Math.round(Number(b.subtotal) || 0));

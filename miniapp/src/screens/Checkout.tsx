@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useStore, pName, type Branch } from '../lib/store'
 import { API_BASE, custAddresses, custAddressDel, type CustAddr } from '../lib/api'
 import { fmt } from '../lib/money'
-import { haptic } from '../lib/tg'
+import { haptic, openPayPage, tgInitData, requestLocation } from '../lib/tg'
 import { TopBar, BigButton, IcTruck, IcCheck, IcPin, IcStore, IcChevR, IcCash, IcCard } from '../components/ui'
 import OtpModal from '../components/OtpModal'
 import MapPicker from '../components/MapPicker'
@@ -30,7 +30,7 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
   const [note, setNote] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const [err, setErr] = React.useState('')
-  const [done, setDone] = React.useState<{ oid: number; payWarn?: boolean } | null>(null)
+  const [done, setDone] = React.useState<{ oid: number; payWarn?: boolean; payUrl?: string } | null>(null)
 
   /* Zakaz yuborilgach: 2 sekund "qabul qilindi" ekrani ko'rinadi, so'ng
      avtomatik ravishda Buyurtmalar sahifasiga o'tadi. */
@@ -39,6 +39,8 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
     /* Olib ketishda avtomatik o'tish YO'Q: filial lokatsiyasini ko'rishga
        vaqt beriladi, "Buyurtmalar" tugmasi o'zi olib boradi. */
     if (mode === 'pickup') return
+    /* Onlayn to'lov: Buyurtmalarga emas, to'lov sahifasiga o'tiladi */
+    if (done.payUrl) return
     const tm = setTimeout(() => { if (panel && onDone) onDone(); else nav('/orders') }, 2000)
     return () => clearTimeout(tm)
   }, [done, panel, onDone, nav, mode])
@@ -93,13 +95,13 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
   const coinsBal = coins?.balance || 0
   const coinMax = Math.min(coinsBal, Math.max(0, grand))
   const [coinUse, setCoinUse] = React.useState('')
-  const coinsUsed = coins?.can_spend ? Math.min(Math.max(0, parseInt(coinUse.replace(/\D/g, ''), 10) || 0), coinMax) : 0
+  const coinTyped = coins?.can_spend ? (parseInt(coinUse.replace(/\D/g, ''), 10) || 0) : 0
+  const coinsUsed = coins?.can_spend ? Math.min(coinTyped, coinMax) : 0
   const payable = Math.max(0, grand - coinsUsed)
   const idemRef = React.useRef<string>('')
 
   async function detectLoc() {
     setLocBusy(true); setLocMsg('')
-    const { requestLocation } = await import('../lib/tg')
     const loc = await requestLocation()
     if (!loc) { setLocBusy(false); setLocMsg(t.obLocFail); return }
     try {
@@ -189,7 +191,8 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
     try {
       const items = cart.filter(l => l.q > 0).map(l => ({ id: l.id, slug: l.slug, title: pName(l, lang), q: l.q, price: l.price, mods: l.mods && l.mods.length ? l.mods : undefined }))
       const r = await fetch('/api/order', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        /* X-Init-Data: server Telegram ID ni faqat tekshirilgan imzodan oladi */
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...(tgInitData() ? { 'X-Init-Data': tgInitData() as string } : {}) },
         body: JSON.stringify({
           name, phone: '+998' + phone9(phoneD), mode,
           delivery_type: mode,
@@ -225,13 +228,10 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
         // Multicard havolasi kelmadi (kalitlar sozlanmagan yoki API xato): buyurtma baribir
         // qabul qilindi, lekin mijozga to'lovni operator bilan kelishib to'lash kerakligini
         // aytaqda ogohlantiramiz.
-        setDone({ oid: j.order_id, payWarn: pay === 'online' && !j.pay_url })
-        if (j.pay_url) {
-          const w = (window as any).Telegram?.WebApp
-          if (w?.openLink) w.openLink(j.pay_url)
-          else window.location.href = j.pay_url
-        }
-        saveMyOrder({ oid: j.order_id, at: new Date().toISOString(), status: 'new', items, sum: j.grand_total ?? grand, mode, pay, addr: mode === 'delivery' ? addr : branchLabel(t, pickup?.branch, ff.branches, lang), name, phone: '+998' + phone9(phoneD), branch: mode === 'pickup' && pickup ? pickup.branch : null, when: pickupWhen, fee: mode === 'delivery' ? dFee : 0, discount, coinsUsed: typeof j.coins_used === 'number' ? j.coins_used : coinsUsed })
+        setDone({ oid: j.order_id, payWarn: pay === 'online' && !j.pay_url, payUrl: j.pay_url || undefined })
+        /* To'lov sahifasi shu oynada ochiladi; ochilmasa ekrandagi "To'lash" tugmasi bor */
+        if (j.pay_url) setTimeout(() => openPayPage(j.pay_url), 900)
+        saveMyOrder({ oid: j.order_id, at: new Date().toISOString(), status: 'new', payUrl: j.pay_url || null, payStatus: pay === 'online' ? 'pending' : null, items, sum: j.grand_total ?? grand, mode, pay, addr: mode === 'delivery' ? addr : branchLabel(t, pickup?.branch, ff.branches, lang), name, phone: '+998' + phone9(phoneD), branch: mode === 'pickup' && pickup ? pickup.branch : null, when: pickupWhen, fee: mode === 'delivery' ? dFee : 0, discount, coinsUsed: typeof j.coins_used === 'number' ? j.coins_used : coinsUsed })
         refreshCoins()
         clearCart()
         idemRef.current = ''
@@ -272,7 +272,8 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
               </span>
             </button>
           )}
-          <div className="mt-6"><BigButton onClick={() => { if (panel && onDone) onDone(); else nav('/orders') }}>{t.tabOrders}</BigButton></div>
+          {done.payUrl && <div className="mt-6"><BigButton onClick={() => openPayPage(done.payUrl!)}>{t.payNow}</BigButton></div>}
+          <div className={done.payUrl ? 'mt-3' : 'mt-6'}><BigButton ghost={!!done.payUrl} onClick={() => { if (panel && onDone) onDone(); else nav('/orders') }}>{t.tabOrders}</BigButton></div>
           <MapLinksModal branch={mapB} onClose={() => setMapB(null)} />
         </div>
       ) : (
@@ -416,6 +417,7 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
                         className="press px-5 rounded-xl bg-navy text-white text-[13px] font-bold shrink-0">{t.coinsAll}</button>
                     </div>
                     <div className="text-[12.5px] font-semibold text-[var(--mut2)] mt-1.5">{t.coinsBalanceLabel}: {fmt(coinsBal)} coin</div>
+                    {coinTyped > coinsBal && <div className="text-[12.5px] font-bold text-rose-500 mt-1">{t.coinsErrBalance}</div>}
                   </>
                 ) : (
                   <div className="bg-navy-soft rounded-xl px-3 py-2.5 text-[13px] font-semibold text-[var(--acc)] leading-snug">{t.coinsLockedHint} · {t.coinsBalanceLabel}: {fmt(coinsBal)} coin</div>

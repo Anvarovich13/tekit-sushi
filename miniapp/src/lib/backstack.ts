@@ -57,6 +57,17 @@ export function setPageBack(f: (() => void) | null) {
   syncBB()
 }
 
+/* Sahifadan orqaga: ilova ichida oldingi sahifa bo'lsa tarix bo'yicha qaytadi.
+   Sahifa to'g'ridan-to'g'ri ochilgan bo'lsa (havola, sahifa yangilangan,
+   to'lovdan qaytish) tarixda orqaga joy yo'q — history.back() hech narsa
+   qilmas yoki ilovadan chiqarib yuborar edi; bunday holatda bosh sahifaga o'tiladi.
+   (React Router har yozuvga history.state.idx tartib raqamini qo'yadi.) */
+export function goBackOr(fallback: () => void) {
+  const idx = (window.history.state as any)?.idx
+  if (typeof idx === 'number' && idx > 0) window.history.back()
+  else fallback()
+}
+
 /* Telegram barcha ro'yxatdan o'tgan handlerlarni BIR bosishda chaqiradi,
    shuning uchun butun ilovada FAQAT bitta handler bo'ladi (App ildizida). */
 export function dispatchBack() {

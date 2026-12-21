@@ -8,7 +8,7 @@ import { handleIikoStatus } from './_iiko-status.js';
 import { handleBotWebhook } from './_bot-webhook.js';
 import { ensureReviewTables, genReviewCodes } from './_reviews.js';
 import { syncMenu } from './_iiko.js';
-import { ensureCoinsSchema, onOrderDone, onOrderCancelled } from './_coins.js';
+import { ensureCoinsSchema, onOrderDone, onOrderCancelled, earnOrderCoins, COIN_RATE } from './_coins.js';
 const pwLoginEnabled = () => String(process.env.ADMIN_PASSWORD_LOGIN || '0').trim() !== '0';
 
 async function check(req, res) {
@@ -223,9 +223,15 @@ async function handlePhoneAuth(req, res) {
   if (!(await rateLimit(req, 'admin_phone_login', 5, 60 * 1000))) return res.status(429).json({ ok: false, error: 'wait' });
   const phone = phoneDigits(req.body?.phone);
   if (!phone) return res.status(400).json({ ok: false, error: 'bad phone' });
+  // Ketma-ket xatolardan keyin 15 daqiqaga bloklanadi; javob bir xil — raqam
+  // admin ro'yxatida bor-yo'qligi tashqaridan bilinmaydi.
+  if (await failGuard(req, 'admin_phone_fail', 8)) return res.status(429).json({ ok: false, error: 'wait' });
   const tgId = await adminByPhone(P, phone);
-  if (!tgId) return res.status(403).json({ ok: false, error: 'phone not allowed' });
-  if (!safeEqual(String(req.body?.password || ''), process.env.ADMIN_PASSWORD)) return res.status(401).json({ ok: false, error: 'bad password' });
+  const passOk = safeEqual(String(req.body?.password || ''), process.env.ADMIN_PASSWORD);
+  if (!tgId || !passOk) {
+    await recordFail(req, 'admin_phone_fail');
+    return res.status(401).json({ ok: false, error: 'bad credentials' });
+  }
   if (!sessionEnabled()) return res.status(503).json({ ok: false, error: 'session secret missing' });
   res.setHeader('Set-Cookie', sessionCookieHeader(makeSessionToken(Number(tgId)), req.headers['x-forwarded-proto'] === 'https'));
   return res.status(200).json({ ok: true });
@@ -497,9 +503,13 @@ export default async (req, res) => {
         }
         // Mijozga Telegram xabari (bepul)
         try {
-          const u = (await P.query('SELECT tg_user_id, total FROM orders WHERE id=$1', [id])).rows[0];
+          const u = (await P.query('SELECT tg_user_id, grand_total FROM orders WHERE id=$1', [id])).rows[0];
+          /* Coin xabari: coinlar buyurtma tasdiqlanganda qo'shiladi — earnOrderCoins bilan
+             bir xil formula, shuning uchun xabarda aynan shu summa ko'rinadi. */
+          const earn = Math.max(0, Math.floor(Number(u?.grand_total || 0) * COIN_RATE));
+          const coinMsg = earn > 0 ? `\n\n\uD83E\uDE99 Sizga <b>+${earn.toLocaleString('ru-RU')}</b> coin qo\u02bbshildi \u2014 keyingi buyurtmada ishlatasiz!` : '';
           const msgs = {
-            confirmed: `<b>Buyurtma #${id} tasdiqlandi</b> \u2764\uFE0F\nSushichimiz ishga tushdi, taxminan 45-60 daqiqada yetib boradi.`,
+            confirmed: `<b>Buyurtma #${id} tasdiqlandi</b> \u2764\uFE0F\nSushichimiz ishga tushdi, taxminan 45-60 daqiqada yetib boradi.${coinMsg}`,
             delivering: `<b>Buyurtma #${id} yo\u02bblda</b> \ud83d\ude9a\nKuryer yetib borishiga oz qoldi.`,
             /* 'done' xabari onOrderDone ichida yuboriladi: yetkazildi + coin
                qo'shildi + baholash so'rovi bitta xabarda (faqat bir marta). */
@@ -508,10 +518,13 @@ export default async (req, res) => {
           };
           if (u?.tg_user_id && msgs[st]) void notifyUser(u.tg_user_id, msgs[st]).catch(() => {});
         } catch (ne) { console.error('notify', ne?.message); }
-        // Coinlar va fikr-mulohaza: done — coin yig'ish + baholash so'rovi,
-        // cancelled — ishlatilgan coinlarni qaytarish (har biri bir marta bajariladi).
+        // Coinlar va fikr-mulohaza: coinlar buyurtma TASDIQLANGANDA qo'shiladi
+        // ('confirmed'/'delivering'), done — baholash so'rovi; cancelled —
+        // ishlatilgan coinlar qaytariladi, yig'ilganlari yechiladi
+        // (har biri bir marta bajariladi).
         try {
           if (st === 'done') void onOrderDone(P, id);
+          if (st === 'confirmed' || st === 'delivering') void earnOrderCoins(P, id);
           if (st === 'cancelled') void onOrderCancelled(P, id);
         } catch (ce) { console.error('order lifecycle', ce?.message); }
         return res.status(200).json({ ok: true, order: r.rows[0] });

@@ -12,7 +12,7 @@ Promo aksenti to'q sariq (#F97316), muvaffaqiyat yashil (#0E9F6E). Matn va sirt
 ranglari Telegram mavzusidan (dark/light) o'qiladi.
 
 ## Struktura
-- `miniapp/` — React 18 + Vite + Tailwind + TypeScript ilova (menyu, savat, checkout, admin panel)
+- `miniapp/` — React 19 + Vite 8 + Tailwind + TypeScript ilova (menyu, savat, checkout, admin panel)
 - `miniapp/api/*.js` — Vercel serverless funksiyalar (backend), Postgres (`DATABASE_URL`)
 - `miniapp/server/` — oddiy Node (Express) server: xuddi shu API funksiyalarni VPSda ishga tushiradi
 - `bot/` — grammY bot (`/start`, til, raqam, buyurtma; webhook Vercelda)

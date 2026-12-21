@@ -5,7 +5,7 @@
 // POST /api/me?type=otp-verify  → kodni tekshirish {phone, code, name?}
 // POST /api/me?type=logout      → mijoz cookie'sini o'chirish
 // Mijoz autentifikatsiyasi: telefon + SMS OTP; sessiya cookie (brauzer yopilganda tugaydi, yangi sessiyada OTP qayta so'raladi).
-// SMS_PROVIDER=mock rejimida kod javobda qaytadi (dev_code) — test uchun.
+// SMS_PROVIDER=mock + SMS_MOCK_ECHO=1 bo'lgagina kod javobda qaytadi (dev_code) — faqat test uchun.
 import { getPool } from './_db.js';
 import { ensureCoinsSchema, COIN_MIN_BALANCE } from './_coins.js';
 import { tgUserFrom, cors, rateLimit, failGuard, recordFail } from './_verify.js';
@@ -167,7 +167,10 @@ async function handleCustomer(req, res, type) {
         [phone, otpHash(code, phone), CODE_TTL]
       );
       const out = { ok: true, wait: RESEND_COOLDOWN };
-      if (String(process.env.SMS_PROVIDER || 'mock').toLowerCase() === 'mock') out.dev_code = code;
+      /* mock rejimida kod javobda QAYTMAYDI: jonli muhitda mock bo'lsa ham hujumchi
+         raqamga kod yuborib javobdan o'qiy olmasin. Test uchun ataylab
+         SMS_MOCK_ECHO=1 qo'yiladi. */
+      if (String(process.env.SMS_PROVIDER || 'mock').toLowerCase() === 'mock' && process.env.SMS_MOCK_ECHO === '1') out.dev_code = code;
       return res.status(200).json(out);
     } catch (e) {
       console.error('otp-request', e?.message);

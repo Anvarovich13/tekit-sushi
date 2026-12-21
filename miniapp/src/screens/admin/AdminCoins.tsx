@@ -78,7 +78,7 @@ function Body() {
         {/* Qo'l bilan berish / yechish */}
         <div className="bg-[var(--panel)] border border-navy-line rounded-[20px] p-4 mt-2.5">
           <div className="text-[13.5px] font-extrabold">{t.aCoinsAdjust}</div>
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_150px_1fr_auto] gap-2.5 mt-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_170px_1fr_auto] items-end gap-2.5 mt-2.5">
             <Field label={t.aCoinsTgId}><input value={tgId} onChange={e => setTgId(e.target.value.replace(/\D/g, ''))} inputMode="numeric" className={inputCls} /></Field>
             <Field label={t.aCoinsAmount}><input value={amt} onChange={e => setAmt(e.target.value.replace(/[^\d−-]/g, ''))} inputMode="numeric" className={`${inputCls} text-center`} /></Field>
             <Field label={t.aCoinsNote}><input value={note} onChange={e => setNote(e.target.value)} className={inputCls} /></Field>
@@ -89,7 +89,7 @@ function Body() {
       <div className="px-4 mt-3 lg:max-w-[1100px]">
         <input value={q} onChange={e => setQ(e.target.value)} placeholder={t.search} className={`${inputCls} mb-2.5`} />
       </div>
-      <div className="px-4 mt-2 lg:max-w-[860px] space-y-2">
+      <div className="px-4 mt-2 lg:max-w-[1100px] space-y-2">
         <div className="text-[13px] font-extrabold text-[var(--mut2)] uppercase tracking-wide">{t.aCoinsUsers}</div>
         {users === null ? [0, 1, 2].map(i => <div key={i} className="h-[58px] rounded-[18px] bg-[var(--panel)] border border-navy-line animate-pulse" />) :
           shownUsers.length === 0 ? (
@@ -105,7 +105,7 @@ function Body() {
           ))}
       </div>
       {txs.length > 0 && (
-        <div className="px-4 mt-4 lg:max-w-[860px] space-y-2">
+        <div className="px-4 mt-4 lg:max-w-[1100px] space-y-2">
           <div className="text-[13px] font-extrabold text-[var(--mut2)] uppercase tracking-wide">{t.aCoinsTx}</div>
           {txs.map(x => (
             <div key={x.id} className="bg-[var(--panel)] border border-navy-line rounded-[16px] px-4 py-2.5 flex items-center justify-between gap-3">

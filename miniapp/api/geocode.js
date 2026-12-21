@@ -1,4 +1,4 @@
-import { cors } from './_verify.js';
+import { cors, rateLimit } from './_verify.js';
 const HEADERS = {
   'User-Agent': 'TekitSushiMiniApp/1.0 (contact: gigand.group@gmail.com)',
   'Accept-Language': 'uz,ru,en',
@@ -9,6 +9,8 @@ const geoCache = new Map()
 const GEO_TTL = 10 * 60 * 1000
 
 export default async function handler(req, res) {
+  // Spimga qarshi: IP bo'yicha daqiqada 30 so'rov (Nominatim sekin — yukni cheklaymiz)
+  if (!(await rateLimit(req, 'geo', 30, 60 * 1000))) return res.status(429).json({ ok: false, error: 'too_many' });
   const q = String(req.query.q || '').trim()
   if (q.length >= 3) {
     const key = 's:' + q.toLowerCase()

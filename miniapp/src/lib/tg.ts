@@ -1,5 +1,3 @@
-import { backDepth } from './backstack'
-import React from 'react'
 export const TGA: any = (window as any).Telegram?.WebApp
 
 /* Telegram versiyasi: "6.0" kabi satr -> (6,0). 6.0'da BackButton,
@@ -58,11 +56,12 @@ export function setTgBottomBarColor(c: string) {
   if (!tgVersionAtLeast(6, 1)) return
   try { TGA.setBottomBarColor?.(c) } catch {}
 }
-/* disableVerticalSwipes/requestFullscreen: yangi klientlardagina bor. */
+/* disableVerticalSwipes: Bot API 7.7+. requestFullscreen va safeAreaInset: 8.0+. */
 export function tgSwipesAllowed(): boolean { return tgVersionAtLeast(7, 7) }
+export function tgFullscreenAllowed(): boolean { return tgVersionAtLeast(8, 0) && typeof TGA?.requestFullscreen === 'function' }
 export function requestTgFullscreen() {
-  if (!tgSwipesAllowed()) return
-  try { TGA.requestFullscreen?.() } catch {}
+  if (!tgFullscreenAllowed()) return
+  try { TGA.requestFullscreen() } catch {}
 }
 export function disableTgVerticalSwipes() {
   if (!tgSwipesAllowed()) return
@@ -89,7 +88,8 @@ export function initTelegram() {
   try { applyTheme(resolveTheme()) } catch {}
   try { initThemeWatch() } catch {}
   disableTgVerticalSwipes()
-  requestTgFullscreen()
+  // To'liq ekran faqat telefonda: desktop Telegramda oyna butun ekranni egallab olmasin
+  if (TGA.platform === 'ios' || TGA.platform === 'android') requestTgFullscreen()
   // Birinchi bo'yoqdan oldin xrom rangi: header joriy mavzuning rangida ko'rinadi
   try {
     if ((TGA.platform === 'ios' || TGA.platform === 'android') && tgVersionAtLeast(6, 1)) {
@@ -97,73 +97,87 @@ export function initTelegram() {
       setTgHeaderColor(hdr)
     }
   } catch {}
+  /* ---------- Xavfsiz hududlar (notch / kamera o'yig'i / Telegram tugmalari) ----------
+     Telegram ikki XIL insetni alohida beradi va ular QO'SHILADI (Bot API 8.0+):
+       safeAreaInset        — qurilmaning o'zi: status bar, notch, kamera o'yig'i,
+                              pastdagi "home" chizig'i / navigatsiya paneli;
+       contentSafeAreaInset — Telegramning o'z tugmalari (Yopish / Orqaga / ...),
+                              ular safeAreaInset OSTIDAN boshlanadi.
+     To'liq ekranda kontent tepadan (safe.top + content.top) pastda boshlanishi
+     kerak. To'liq ekran bo'lmasa Telegram sarlavhasi webview'dan TASHQARIDA
+     turadi va ikkala qiymat ham 0 keladi — ortiqcha bo'shliq qo'shilmaydi.
+     Qiymatlar faqat hisobot kelmagan holatda (eski klient yoki hodisa hali
+     yetib kelmagan) taxminiy zaxira bilan almashtiriladi. */
+  const platform = String(TGA?.platform || '')
+  const mobile = platform === 'ios' || platform === 'android'
+  // requestFullscreen so'raldi, lekin fullscreenChanged hali kelmagan: birinchi
+  // kadrda sarlavha Telegram tugmalari ostida chiqib, keyin sakrab tushmasin.
+  let pendingFull = mobile && tgFullscreenAllowed()
+  const px = (v: any) => Math.max(0, Math.round(Number(v) || 0))
   const applyInsets = () => {
     const st = document.documentElement.style
-    const ios = TGA?.platform === 'ios' || /iPhone|iPad|iPod/i.test(navigator.userAgent || '')
-    const andr = TGA?.platform === 'android' || /Android/i.test(navigator.userAgent || '')
-    const cs = (TGA as any).contentSafeAreaInset || {}
-    const sa = (TGA as any).safeAreaInset || {}
-    const top = Number(cs.top) || 0
-    const bottom = Number(cs.bottom) || 0
-    // Nomli inset o'zgaruvchilari (CSS tomonida ishlatiladi):
-    // --tg-content-safe-top: Telegram tugmalari ostidagi kontent inseti,
-    // --tg-safe-top: qurilmaning xavfsiz hudud inseti (notch/dynamic island).
-    st.setProperty('--tg-content-safe-top', `${top}px`)
-    st.setProperty('--tg-safe-top', `${Math.max(Number(sa.top) || 0, 0)}px`)
-    if (ios) {
-      // iOS: Telegram xromi webview ICHIDA bo'lib, contentSafeAreaInset orqali
-      // hisobot qilinadi; notch esa env(safe-area-inset-top) bilan qoplanadi
-      // (index.html viewport-fit=cover). iOSda qo'shimcha statik strip QO'SHILMAYDI
-      // — ikkitalik hisob bo'lmasin. Hech narsa hisobot qilinmasa 59px iPhone
-      // notch zaxirasi: top bar hech qachon xrom/notch ostida qolmasin.
-      st.setProperty('--tg-extra', '0px')
-      const eff = Math.max(top, Number(sa.top) || 0)
-      // iOS: Telegram o'z tugmalari (Close/…) webview tepasiga chizadi.
-      // Hisobot yo'q yoki kichik bo'lsa ham kamida 102px: status bar +
-      // tugmalar qatori (ega qarori 2026-12-08: til/tema tugmalari Telegram
-      // tugmalari ostida qolib qormasin). Hisobot kattaroq bo'lsa o'sha
-      // qiymat ishlatiladi.
-      st.setProperty('--tg-csa-top', `${Math.max(eff, 102)}px`)
-      // Sarlavhali sahifalarning sarlavha qatori Telegramning native
-      // tugmalari (Close/...) bilan BIR QATORDA turadi: status bar
-      // ostidan boshlanadi. Bosh menyu buni ishlatmaydi (--sat qoladi).
-      st.setProperty('--hdr-title-top', 'max(env(safe-area-inset-top), 44px)')
-    } else if (andr) {
-      // ANDROID: sarlavha tepaga ko'tarildi — 72px zaxira bekor. Endi hisobot
-      // qilingan inset ishlatiladi (Telegram tugmalari fullscreen'da kontent
-      // ustiga chizilsa, contentSafeAreaInset o'sha masofani beradi). Hisobot
-      // 0 bo'lsa hech qanday zaxira qo'shilmaydi: sarlavha ekran tepasida turadi.
-      st.setProperty('--tg-extra', '0px')
-      const eff = Math.max(top, Number(sa.top) || 0)
-      // Hisobot kelsa o'sha qiymat; kelmasa kamida 56px zaxira — Telegram
-      // Android yuqori paneli kontent ustiga chizilib qolmasin.
-      st.setProperty('--tg-csa-top', `${Math.max(eff, 56)}px`)
-      st.setProperty('--hdr-title-top', `${Math.max(Math.max(eff, 56) - 48, 0)}px`)
-    } else {
-      // Desktop Telegram / oddiy brauzer: insetlar ishonchsiz, tozalansin
-      // (CSS tomondan env(safe-area-inset-top) o'zi ishlaydi).
-      st.setProperty('--tg-extra', '0px')
+    st.setProperty('--tg-extra', '0px')
+    if (!mobile) {
+      // Desktop Telegram / oddiy brauzer: Telegram insetlari yo'q,
+      // CSS tomonda env(safe-area-inset-*) o'zi ishlaydi.
       st.removeProperty('--tg-csa-top')
+      st.removeProperty('--tg-csa-bottom')
       st.setProperty('--hdr-title-top', '0px')
+      st.setProperty('--tg-ctl-side', '0px')
+      return
     }
-    const effB = Math.max(bottom, Number(sa.bottom) || 0)
-    if (TGA && TGA.platform === 'android') {
-      // ANDROID: Telegramning pastki paneli (orqaga/yopish tugmalari) webview
-      // USTIGA chiziladi. Hisobot kelsa o'sha qiymat ishlatiladi; hisobot
-      // kelmasa ham kamida 48px zaxira qoldiriladi — aks holda pastdagi
-      // "Buyurtma berish" va shunga o'xshagan tugmalar panel ostida qolib
-      // ketadi (ega qarori 2026-12-08).
-      st.setProperty('--tg-csa-bottom', `${Math.max(effB, 48)}px`)
-    } else if (effB > 0 && (ios || andr)) st.setProperty('--tg-csa-bottom', `${effB}px`)
+    const sa = (TGA as any).safeAreaInset
+    const cs = (TGA as any).contentSafeAreaInset
+    const full = !!(TGA as any).isFullscreen || pendingFull
+    let devTop = px(sa?.top), ctlTop = px(cs?.top)
+    let bottom = px(sa?.bottom) + px(cs?.bottom)
+    if (full && devTop + ctlTop === 0) {
+      // To'liq ekran, lekin insetlar hali kelmagan: xavfsiz taxminiy qiymat
+      devTop = platform === 'ios' ? 54 : 32
+      ctlTop = 46
+      if (bottom === 0) bottom = platform === 'ios' ? 34 : 24
+    } else if (full && ctlTop === 0) {
+      ctlTop = 46
+    }
+    if (!full) { devTop = px(sa?.top); ctlTop = px(cs?.top) }
+    const top = devTop + ctlTop
+    st.setProperty('--tg-safe-top', `${devTop}px`)
+    st.setProperty('--tg-content-safe-top', `${ctlTop}px`)
+    if (top > 0) st.setProperty('--tg-csa-top', `${top}px`)
+    else st.removeProperty('--tg-csa-top')
+    if (bottom > 0) st.setProperty('--tg-csa-bottom', `${bottom}px`)
     else st.removeProperty('--tg-csa-bottom')
+    /* Sarlavhali sahifalar: sarlavha Telegram tugmalari bilan BIR QATORDA,
+       ularning o'rtasida turadi. Qator 40px, CSS yana 4px qo'shadi, shuning
+       uchun markaz = devTop + ctlTop / 2 chiqadi. */
+    st.setProperty('--hdr-title-top', `${Math.max(0, Math.round(devTop + (ctlTop - 48) / 2))}px`)
+    /* To'liq ekranda chap/o'ngda Telegram tugmalari turadi: sarlavha matni
+       ularning ostiga kirmasligi uchun yon tomondan joy qoldiriladi. */
+    st.setProperty('--tg-ctl-side', full && ctlTop > 0 ? '104px' : '0px')
   }
+  const onFull = () => { pendingFull = false; applyInsets() }
+  try { TGA.onEvent?.('fullscreenFailed', onFull) } catch {}
   try { TGA.onEvent?.('viewportChanged', applyInsets) } catch {}
   try { TGA.onEvent?.('safeAreaChanged', applyInsets) } catch {}
   try { TGA.onEvent?.('contentSafeAreaChanged', applyInsets) } catch {}
-  try { TGA.onEvent?.('fullscreenChanged', applyInsets) } catch {}
+  try { TGA.onEvent?.('fullscreenChanged', onFull) } catch {}
   applyInsets()
-  setTimeout(applyInsets, 600)
-  setTimeout(applyInsets, 1800)
+  // Hodisa umuman kelmasa (klient to'liq ekranni jimgina rad etsa) taxminiy holatda qolib ketmasin
+  setTimeout(() => { if (!(TGA as any).isFullscreen) pendingFull = false; applyInsets() }, 1500)
+}
+
+/* To'lov sahifasini ochish (Multicard checkout).
+   Telegram.WebApp.openLink havolani TASHQI brauzerda ochadi: to'lovdan keyin
+   mijoz mini appga emas, brauzerdagi saytga qaytib qolar edi (u yerda uning
+   buyurtmalari yo'q). Shuning uchun sahifa SHU oynaning o'zida ochiladi —
+   to'lov tugagach return_url mijozni mini app ichidagi Buyurtmalarga qaytaradi
+   (Telegram initData sessionStorage'da saqlanadi). To'liq ekran rejimidan
+   chiqiladi: to'lov sahifasi notch/Telegram tugmalari ostida qolmasin. */
+export function openPayPage(url: string) {
+  if (!/^https:\/\//i.test(url)) return
+  try { if (TGA?.isFullscreen) TGA.exitFullscreen?.() } catch {}
+  try { TGA?.BackButton?.hide?.() } catch {}
+  window.location.assign(url)
 }
 
 export function tgUser(): { id: number; first_name?: string; username?: string; photo_url?: string } | null {
@@ -206,23 +220,9 @@ export function haptic(kind: 'light' | 'medium' | 'heavy' | 'success' | 'error' 
   // Chaqiruvlar joyida qoladi, lekin hech narsa tebranmaydi.
 }
 
-export function sendData(data: unknown) {
-  try { TGA?.sendData(JSON.stringify(data)) } catch {}
-}
 
 /* Real Telegram ichida ishlayapmi? (Brauzerda platforma 'unknown' va
    BackButton mock'i bor, lekin ishlamaydi — 6.0 versiyada qo'llanilmaydi.) */
 export function hasNativeBack(): boolean {
   return !!(TGA as any)?.BackButton?.show && (TGA as any)?.platform !== 'unknown' && tgVersionAtLeast(6, 1)
-}
-
-export function useNativeBack(active: boolean) {
-  React.useEffect(() => {
-    const bb = TGA?.BackButton
-    if (!bb?.show || !tgVersionAtLeast(6, 1)) return
-    if (!active) { try { bb.hide() } catch {} ; return }
-    const go = () => { if (backDepth() > 0) return; history.back() }
-    try { bb.onClick(go); bb.show() } catch {}
-    return () => { try { bb.offClick?.(go); bb.hide() } catch {} }
-  }, [active])
 }

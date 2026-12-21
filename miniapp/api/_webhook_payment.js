@@ -1,19 +1,18 @@
 import { getPool } from './_db.js';
 import { cors } from './_verify.js';
-import { checkMulticardSign, checkPaymentWebhookSecret } from './_payment.js';
+import { checkMulticardSign, checkPaymentWebhookSecret, multicardEnabled } from './_payment.js';
 import { createDelivery, scheduleDelivery } from './_delivery.js';
 
-// Multicard holatlari: draft | progress | success | error | revert
+// Multicard holatlari: draft | progress | hold | success | error | revert
 const LEGACY = {
   paid: 'success', success: 'success', completed: 'success',
   failed: 'error', error: 'error',
   revert: 'revert', refunded: 'revert',
 };
 
+// Faqat qat'iy JSON: tashqi so'rov tanasi hech qachon kod sifatida bajarilmaydi.
 function safeParse(raw) {
-  try { return JSON.parse(raw); } catch {
-    try { return (0, eval)(`(${raw})`); } catch { return null; }
-  }
+  try { return JSON.parse(raw); } catch { return null; }
 }
 
 export const paymentHandler = async (req, res) => {
@@ -25,7 +24,8 @@ export const paymentHandler = async (req, res) => {
   const b = raw ? safeParse(raw) : (req.body || {});
   if (!b || typeof b !== 'object') return res.status(400).json({ success: false, message: 'bad body' });
 
-  const mcConfigured = !!(process.env.MULTICARD_SECRET && process.env.MULTICARD_APPLICATION_ID);
+  // Multicard imzosi faqat provayder haqiqatan yoqilganda qabul qilinadi
+  const mcConfigured = multicardEnabled();
   let verified = false;
   if (mcConfigured && checkMulticardSign(b)) verified = true;
   else if (checkPaymentWebhookSecret(req.headers['x-webhook-secret'] || req.body?.secret)) verified = true;
@@ -36,7 +36,8 @@ export const paymentHandler = async (req, res) => {
 
   const st = b.status == null ? 'success' : (LEGACY[String(b.status)] || String(b.status));
   // draft/progress: hali to'lov yakunlanmadi, success qaytaramiz va webhook holatini kutamiz
-  if (st === 'draft' || st === 'progress') return res.status(200).json({ success: true });
+  // hold: pul kartada band qilingan, hali yechilmagan — to'langan deb belgilanmaydi
+  if (st === 'draft' || st === 'progress' || st === 'hold') return res.status(200).json({ success: true });
 
   // buyurtma: invoice_id = bizning order id, uuid = Multicard tranzaksiya id
   const orderId = b.invoice_id || b.order_id || b.external_id || null;

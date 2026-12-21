@@ -1,7 +1,8 @@
 // Coinlar tizimi va fikr-mulohaza (otziv) — yagona server tomoni mantiq.
 // Ega qarori (2026-12-08):
 //  * Coin = buyurtma summasining 1,5% (1 coin = 1 so'm), YAXLITLANGAN holda
-//    faqat bajarilgan ('done') buyurtmaga beriladi — bekor qilinganga emas.
+//    buyurtma TASDIQLANGANDA ('confirmed') beriladi; yetkazib berilmasdan
+//    bekor qilinsa yig'ilgan coinlar yana yechib olinadi (ega qarori 2026-12-08).
 //  * Balans 20 000 coin dan oshsa, buyurtma berish paytida coinlar summadan
 //    yechiladi; buyurtma bekor qilinganda ishlatilgan coinlar qaytadi.
 //  * Buyurtma 'done' bo'lgach bot mijozdan 1-5 yulduzcha va izoh so'raydi
@@ -14,6 +15,10 @@ import { getPool } from './_db.js';
 
 export const COIN_RATE = 0.015;          // 1,5% coin
 export const COIN_MIN_BALANCE = 20000;   // ishlatish uchun zarur balans
+
+/* Coin qo'shiladigan holatlar: tasdiqlanganda beriladi; 'delivering' va 'done'
+   ham qabul qilinadi, lekin coins_earned_at bir marta qo'riqlaydi. */
+const EARN_STATUSES = ['confirmed', 'delivering', 'done'];
 
 const BOT_TOKEN = process.env.BOT_TOKEN || '';
 
@@ -84,7 +89,7 @@ export async function coinsBalance(pool, tgId) {
   return Number(r.rows[0]?.coins_balance || 0);
 }
 
-/* 'done' bo'lgan buyurtmaga coin yig'ish. Bir marta: orders.coins_earned_at
+/* Tasdiqlangan buyurtmaga coin yig'ish. Bir marta: orders.coins_earned_at
    qo'riqlaydi (earn = 0 bo'lsa ham belgilanadi, qayta hisob bo'lmaydi). */
 export async function earnOrderCoins(pool, orderId) {
   const c = await pool.connect();
@@ -94,7 +99,7 @@ export async function earnOrderCoins(pool, orderId) {
       'SELECT id, tg_user_id, grand_total, status, coins_earned_at FROM orders WHERE id = $1 FOR UPDATE',
       [orderId]);
     const row = o.rows[0];
-    if (!row || !row.tg_user_id || row.status !== 'done' || row.coins_earned_at) {
+    if (!row || !row.tg_user_id || !EARN_STATUSES.includes(row.status) || row.coins_earned_at) {
       await c.query('COMMIT');
       return { earned: 0, skipped: true };
     }
@@ -183,6 +188,41 @@ export async function refundOrderCoins(pool, orderId) {
   } finally { c.release(); }
 }
 
+/* Yetkazib berilmasdan bekor qilingan buyurtmadan yig'ilgan coinlarni
+   yechib olish. Bir marta: 'earn_rev' yozuvi mavjudligi bilan qo'riqlanadi. */
+export async function revokeEarnedCoins(pool, orderId) {
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    const o = await c.query('SELECT id, tg_user_id, coins_earned FROM orders WHERE id = $1 FOR UPDATE', [orderId]);
+    const row = o.rows[0];
+    if (!row || !row.tg_user_id || !Number(row.coins_earned)) {
+      await c.query('COMMIT');
+      return { revoked: 0 };
+    }
+    const dupe = await c.query("SELECT 1 FROM coin_txs WHERE order_id = $1 AND kind = 'earn_rev' LIMIT 1", [orderId]);
+    if (dupe.rows.length) {
+      await c.query('COMMIT');
+      return { revoked: 0, already: true };
+    }
+    const amount = Math.round(Number(row.coins_earned));
+    const u = await c.query(
+      'UPDATE bot_users SET coins_balance = coins_balance - $2 WHERE tg_id = $1 RETURNING coins_balance',
+      [String(row.tg_user_id), amount]);
+    if (!u.rows.length) throw new Error('bot_users row missing');
+    await c.query(
+      `INSERT INTO coin_txs (tg_user_id, order_id, amount, kind, balance_after, note)
+       VALUES ($1, $2, $3, 'earn_rev', $4, $5)`,
+      [String(row.tg_user_id), orderId, -amount, Number(u.rows[0].coins_balance), `Buyurtma #${orderId} bekor qilindi`]);
+    await c.query('UPDATE orders SET coins_earned = 0 WHERE id = $1', [orderId]);
+    await c.query('COMMIT');
+    return { revoked: amount };
+  } catch (e) {
+    try { await c.query('ROLLBACK'); } catch {}
+    throw e;
+  } finally { c.release(); }
+}
+
 /* Buyurtma holati o'zgarganda ishga tushadigan umumiy nuqtalar.
    admin.js va _webhook_delivery.js ikkalasi shularni chaqiradi. */
 export async function onOrderDone(pool, orderId) {
@@ -198,7 +238,10 @@ export async function onOrderDone(pool, orderId) {
 export async function onOrderCancelled(pool, orderId) {
   try {
     if (!(await ensureCoinsSchema())) return { refunded: 0 };
-    return await refundOrderCoins(pool, orderId);
+    const a = await refundOrderCoins(pool, orderId);
+    let b = { revoked: 0 };
+    try { b = await revokeEarnedCoins(pool, orderId); } catch (e) { console.error('coins revoke', e?.message); }
+    return { ...a, ...b };
   } catch (e) { console.error('coins refund', e?.message); return { refunded: 0 }; }
 }
 

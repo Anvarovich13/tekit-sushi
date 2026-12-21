@@ -282,7 +282,7 @@ export default function Home() {
              (Telegram tugmalari) ham ko'k fon ortida qoladi, kontent esa
              paddingTop: var(--sat) bilan inset ostidan boshlanadi. */
           <div ref={navRef} className="sticky z-30 tk-hdr-sticky">
-            <div className="tk-hdr-blue" style={{ paddingTop: 'var(--sat)' }}>
+            <div className="tk-hdr-blue" style={{ paddingTop: 'calc(var(--hdr-title-top, 0px) + 4px)' }}>
               <Header />
               <div ref={catRef}>{catalogNav}</div>
             </div>

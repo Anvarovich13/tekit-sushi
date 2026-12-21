@@ -97,6 +97,7 @@ export type MyOrder = {
   branch?: string | null; when?: string | null  // olib ketish: filial + 'YYYY-MM-DD HH:MM'
   fee?: number | null; discount?: number | null  // yetkazib berish narxi / chegirma
   payStatus?: string | null
+  payUrl?: string | null  // to'lanmagan onlayn buyurtma: Multicard to'lov sahifasi
   coinsUsed?: number | null; coinsEarned?: number | null  // coinlar (1 coin = 1 so'm)
   rated?: boolean; myRating?: number | null  // fikr-mulohaza: har buyurtmaga bir marta (1-5)
 }
@@ -333,6 +334,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         fee: o.delivery_fee != null ? Number(o.delivery_fee) : null,
         discount: o.discount != null ? Number(o.discount) : null,
         payStatus: o.payment_status || null,
+        payUrl: o.pay_url || null,
         coinsUsed: o.coins_used != null ? Number(o.coins_used) : null,
         coinsEarned: o.coins_earned != null ? Number(o.coins_earned) : null,
         rated: !!o.rated, myRating: o.feedback_rating != null ? Number(o.feedback_rating) : null,

@@ -67,7 +67,7 @@ function ensureSchema() {
 }
 
 // effective price with sale applied
-function effPrice(it, catPct) {
+export function effPrice(it, catPct) {
   if (it.sale_active && it.sale_price && it.sale_price > 0 && it.sale_price < it.price) {
     return { price: it.sale_price, old: it.price, pct: Math.round((1 - it.sale_price / it.price) * 100) };
   }

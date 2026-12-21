@@ -16,6 +16,7 @@ export type AdminStat = {
   menuCount: number
 }
 
+import { adminKeyClear, adminOkClear, adminDataClear } from './adminkey'
 import { TGA } from './tg'
 import { tgLogin } from './api'
 
@@ -43,9 +44,9 @@ export function startSessionWatch() {
       })
       if (r.status === 401) {
         try {
-          localStorage.removeItem('tk-admin')
-          localStorage.removeItem('tk-admin-ok')
-          localStorage.removeItem('tk-admin-data')
+          adminKeyClear()
+          adminOkClear()
+          adminDataClear()
         } catch {}
         sessWatchStarted = false
         if (/^#\/admin/.test(location.hash || '')) location.reload()

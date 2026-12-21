@@ -163,7 +163,7 @@ function ProfileDrawer() {
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto">{open && (stage === 'history'
           ? <History variant="panel" onBack={() => setStage('profile')} />
-          : <Profile variant="panel" onHistory={() => setStage('history')} />)}</div>
+          : <Profile variant="panel" />)}</div>
       </aside>
     </div>
   )

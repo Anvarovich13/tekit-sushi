@@ -3,8 +3,9 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import { useStore } from '../../lib/store'
 import { tgUser, haptic, hasNativeBack } from '../../lib/tg'
-import { setPageBack } from '../../lib/backstack'
+import { setPageBack, goBackOr } from '../../lib/backstack'
 import { adminSession } from '../../lib/api'
+import { adminKeyGet, adminKeySet, adminKeyClear, adminOkGet, adminOkSet, adminDataGet, adminDataSet, migrateLegacyAdminStorage } from '../../lib/adminkey'
 import { authHeaders, tgOAuthStart, tgOAuthConfigured, tgOAuthFinish, tgOAuthStartUser, tgOAuthFinishUser, startSessionWatch } from '../../lib/admin'
 import { tgWidgetLogin } from '../../lib/api'
 import { ThemeToggle } from '../../components/ui'
@@ -33,8 +34,8 @@ export const useAdmin = () => React.useContext(ACtx)
 export function AdminGate({ children, tabs }: { children: React.ReactNode; tabs?: boolean }) {
   const { role, showToast } = useStore()
   const uid = tgUser()?.id
-  const [key, setKey] = React.useState(() => { try { return localStorage.getItem('tk-admin') || '' } catch { return '' } })
-  const [wasOk] = React.useState(() => { try { return localStorage.getItem('tk-admin-ok') === '1' } catch { return false } })
+  const [key, setKey] = React.useState(() => { migrateLegacyAdminStorage(); return adminKeyGet() })
+  const [wasOk] = React.useState(() => adminOkGet())
   const { roleReady } = useStore()
   const [phoneLogin, setPhoneLogin] = React.useState(false)
   const [phone, setPhone] = React.useState('')
@@ -47,9 +48,7 @@ export function AdminGate({ children, tabs }: { children: React.ReactNode; tabs?
   const [tgState, setTgState] = React.useState<'' | 'pending' | 'fail'>('')
   const [tgErr, setTgErr] = React.useState<string | null>(null)
   const [checking, setChecking] = React.useState(true)
-  const [data, setData] = React.useState<AdminData | null>(() => {
-    try { const v = localStorage.getItem('tk-admin-data'); return v ? JSON.parse(v) : null } catch { return null }
-  })
+  const [data, setData] = React.useState<AdminData | null>(() => adminDataGet<AdminData>())
   const roleOk = !!uid && role === 'admin'
 
   React.useEffect(() => { startSessionWatch() }, [])
@@ -69,15 +68,15 @@ export function AdminGate({ children, tabs }: { children: React.ReactNode; tabs?
     if (!k) return false
     try {
       const r = await fetch('/api/admin?action=promos', { headers: { 'X-Admin-Key': k } })
-      if (r.ok) { try { localStorage.setItem('tk-admin', k); localStorage.setItem('tk-admin-ok', '1') } catch {}; return true }
+      if (r.ok) { adminKeySet(k); adminOkSet(); return true }
       return false
     } catch { return false }
   }, [])
 
   React.useEffect(() => {
-    if (roleOk) { try { localStorage.setItem('tk-admin-ok', '1') } catch {}; return }
+    if (roleOk) { adminOkSet(); return }
     if (!key) return
-    verify(key).then(ok => { if (!ok) { try { localStorage.removeItem('tk-admin') } catch {}; setKey('') } })
+    verify(key).then(ok => { if (!ok) { adminKeyClear(); setKey('') } })
   }, [roleOk, key, verify])
   // Telefon bilan kirish: bazada telefon raqami bor admin bormi — serverdan so'raymiz
   React.useEffect(() => {
@@ -116,7 +115,7 @@ export function AdminGate({ children, tabs }: { children: React.ReactNode; tabs?
   const update = React.useCallback((patch: Partial<AdminData>) => {
     setData(d => {
       const n = { ...(d || EMPTY_DATA), ...patch }
-      try { localStorage.setItem('tk-admin-data', JSON.stringify(n)) } catch {}
+      adminDataSet(n)
       return n
     })
   }, [])
@@ -129,7 +128,7 @@ export function AdminGate({ children, tabs }: { children: React.ReactNode; tabs?
       if (j?.ok) {
         const n: AdminData = { orders: j.orders || [], stats: j.stats || null, cats: j.cats || [], items: j.items || [], promos: j.promos || [], reviews: j.reviews || [], review_codes: j.review_codes || [] }
         setData(n)
-        try { localStorage.setItem('tk-admin-data', JSON.stringify(n)) } catch {}
+        adminDataSet(n)
       }
     } catch {}
   }, [key, role, uid])
@@ -151,7 +150,7 @@ export function AdminGate({ children, tabs }: { children: React.ReactNode; tabs?
       if (j?.ok) {
         const n: AdminData = { orders: j.orders || [], stats: j.stats || null, cats: j.cats || [], items: j.items || [], promos: j.promos || [], reviews: j.reviews || [], review_codes: j.review_codes || [] }
         setData(n)
-        try { localStorage.setItem('tk-admin-data', JSON.stringify(n)) } catch {}
+        adminDataSet(n)
       }
     } catch {}
   }, [H])
@@ -254,38 +253,10 @@ export function TelegramWidget({ onResult, scope, label, phoneLabel }: { onResul
   )
 }
 
-/* Eski widget oqimi (arxivlangan): ishlatilmaydi, lekin kod saqlanadi. */
-function TgWidgetLegacy({ onResult, scope }: { onResult: (r: 'ok' | 'pending' | 'fail', j?: any) => void; scope?: 'user' }) {
-  React.useEffect(() => {
-    try { (window as any).onTgWidgetAuth = (u: any) => window.dispatchEvent(new CustomEvent('tk-tg-widget', { detail: u })) } catch {}
-    const bot = String(import.meta.env.VITE_TELEGRAM_LOGIN_CLIENT_ID || '').trim()
-    if (!bot) return
-    const s = document.createElement('script')
-    s.src = 'https://telegram.org/js/telegram-widget.js?22'
-    s.async = true
-    s.setAttribute('data-telegram-login', bot)
-    s.setAttribute('data-size', 'large')
-    s.setAttribute('data-radius', '10')
-    s.setAttribute('data-onauth', 'onTgWidgetAuth(user)')
-    s.setAttribute('data-request-access', 'write')
-    const slot = document.getElementById('tk-tg-widget-slot')
-    slot?.appendChild(s)
-    const handler = (e: Event) => {
-      const u = (e as CustomEvent).detail
-      tgWidgetLogin(u, scope).then((j) => onResult(j.ok ? 'ok' : (j.pending ? 'pending' : 'fail'), j))
-    }
-    window.addEventListener('tk-tg-widget', handler)
-    return () => {
-      window.removeEventListener('tk-tg-widget', handler)
-      try { slot?.replaceChildren() } catch {}
-    }
-  }, [])
-  return <div id="tk-tg-widget-slot" className="mt-3 flex justify-center [&_iframe]:max-w-full" />
-}
 
 export function AdminTopBar({ title, right, back }: { title: string; right?: React.ReactNode; back?: boolean }) {
   React.useEffect(() => {
-    setPageBack(!!back && hasNativeBack() ? () => history.back() : null)
+    setPageBack(!!back && hasNativeBack() ? () => goBackOr(() => { window.location.assign('/admin') }) : null)
     return () => setPageBack(null)
   }, [back])
   return (
@@ -369,7 +340,7 @@ export function StatTile({ label, value, accent, sub }: { label: string; value: 
 }
 
 
-const TAB_ICON: Record<string, JSX.Element> = {
+const TAB_ICON: Record<string, React.JSX.Element> = {
   orders: <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-2" /><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M8 11h8M8 15h5" /></svg>,
   menu: <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /></svg>,
   promos: <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M12 8v13" /><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" /><path d="M7.5 8a2.5 2.5 0 0 1 0-5C9.5 3 11 5 12 8c1-3 2.5-5 4.5-5a2.5 2.5 0 0 1 0 5" /></svg>,

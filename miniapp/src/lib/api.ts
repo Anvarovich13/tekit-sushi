@@ -1,3 +1,4 @@
+import { adminKeyGet } from './adminkey'
 import type { MyOrder } from './store'
 
 /* Barcha API so'rovlari shu bazadan o'tadi.
@@ -36,7 +37,7 @@ export async function fetchMyOrders(tgId: number): Promise<ServerOrder[]> {
 }
 
 // admin
-const KEY = () => localStorage.getItem('tk-admin') || ''
+const KEY = () => adminKeyGet()
 export async function adminOrders() {
   const r = await fetch(`${API_BASE}/api/admin?action=orders`, { headers: { 'X-Admin-Key': KEY() } })
   if (r.status === 401) throw new Error('unauthorized')

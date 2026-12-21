@@ -2,6 +2,7 @@
 // NOTE: Hobby 12-funksiya limiti uchun alohida funksiya emas: admin.js ichidan chaqiriladi
 // (vercel.json: /api/iiko-status -> /api/admin?type=iiko-status).
 // terminal guruhlari. Hech qanday maxfiy qiymatni javobga chiqarmaydi.
+import { iikoAppCreds } from './_iiko.js';
 const BASE = (process.env.IIKO_BASE_URL || 'https://api-ru.iiko.services').replace(/\/$/, '');
 
 function mask(v) { return v ? v.slice(0, 4) + '…' : null; }
@@ -39,7 +40,7 @@ export async function handleIikoStatus(req, res) {
   let tok = v1;
   let version = 'v1';
   if (v1.status !== 200 || !v1.data || !v1.data.token) {
-    const v2 = await post('/api/v2/access_token', null, { apiKey: process.env.IIKO_API_LOGIN, appId: process.env.IIKO_APP_ID || null, clientSecret: process.env.IIKO_CLIENT_SECRET || null });
+    const v2 = await post('/api/v2/access_token', null, { apiKey: process.env.IIKO_API_LOGIN, ...iikoAppCreds() });
     if (v2.status === 200 && v2.data && v2.data.token) { tok = v2; version = 'v2'; }
     else {
       return res.status(200).json({
