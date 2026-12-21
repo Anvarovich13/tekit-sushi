@@ -20,7 +20,7 @@ import { safeEqual } from './_verify.js';
 // Oqim (TM_API, help.taximaster.ru — CommonAPI yo'li common_api/1.0/<method>):
 //   1) hisob-kitob:  calc_order_cost2     -> quoteDelivery
 //   2) buyurtma:     create_order2        -> createDelivery
-//   3) bekor qilish: change_order_state (state_id=34) -> cancelDelivery
+//   3) bekor qilish: change_order_state (new_state=34, FORM body) -> cancelDelivery
 //   4) Millennium holatni /api/webhook/delivery ga yuboradi (xarita _webhook_delivery.js da).
 // crew_group_id tarifni o'zi tanlaydi: summa va tarif maydonlari yuborilmaydi.
 
@@ -32,14 +32,27 @@ const TM_TIMEOUT = 8000;
 // (boshqa hostlarga ta'sir qilmaydi).
 // Paramlar JSON body sifatida yuboriladi (test 2026-12-08: forma urlencode code 10 qaytaradi,
 // JSON esa code 0). Signature = MD5(JSON string + maxfiy kalit).
-async function tmCall(method, params = {}) {
+async function tmCall(method, params = {}, opts = {}) {
   const base = (process.env.MILLENNIUM_API_URL || '').replace(/\/+$/, '');
   const key = process.env.MILLENNIUM_TOKEN || '';
   if (!base || !key) return { ok: false, unconfigured: true };
-  const bodyString = JSON.stringify(params);
+  /* TM metodi bo'yicha tanani ikki shaklda yuborish mumkin. Live test 2026-12-21:
+     create_order2/calc_order_cost2 faqat JSON bilan ishlaydi (form -> code 10),
+     change_order_state esa aksincha: JSON tana paramlarni o'qimaydi (code 8
+     "Missing parameter order_id"), faqat application/x-www-form-urlencoded +
+     "new_state" nomini o'qiydi (help.taximaster.ru TM_API bo'limidagi misol shakli). */
+  let bodyString;
+  let contentType;
+  if (opts.form) {
+    bodyString = new URLSearchParams(params).toString();
+    contentType = 'application/x-www-form-urlencoded';
+  } else {
+    bodyString = JSON.stringify(params);
+    contentType = 'application/json';
+  }
   const headers = {
     Signature: crypto.createHash('md5').update(`${bodyString}${key}`).digest('hex'),
-    'Content-Type': 'application/json',
+    'Content-Type': contentType,
   };
   const uid = (process.env.MILLENNIUM_USER_ID || '').trim();
   if (uid) headers['X-User-Id'] = uid;
@@ -204,7 +217,8 @@ export async function cancelDelivery(orderId, externalId) {
     } catch { target = null; }
   }
   if (!target) return { provider, status: 'error', error: 'external_id yo\u2018q' };
-  const r = await tmCall('change_order_state', { order_id: Number(target), state_id: 34 });
+  /* new_state=34 = bekor qilish; TM bu metoddagi param nomi new_state (state_id emas) */
+  const r = await tmCall('change_order_state', { order_id: Number(target), new_state: 34 }, { form: true });
   if (r.unconfigured) return { provider, status: 'unconfigured' };
   if (!r.ok) return { provider, status: 'error', raw: r.body };
   return { provider, status: 'cancelled', raw: r.body };
