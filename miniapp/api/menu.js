@@ -238,7 +238,18 @@ export default async (req, res) => {
       const sv = Number(sr.rows[0] && sr.rows[0].value);
       if (Number.isFinite(sv) && sv > 0) freeThreshold = sv;
     } catch (se) { /* DB yo'q — env'dagi qiymat ishlaydi */ }
-    return res.status(200).json({ ok: true, delivery: { fee: Number(process.env.DELIVERY_FEE ?? 0), threshold: freeThreshold }, ...(syncInfo ? { sync: syncInfo } : {}), cats: catsOut, items });
+    /* Coin sozlamalari: admin panel "Sozlamalar" sahifasidagi qiymatlar
+       (yig'im foizi, qulf balansi, buyurtmaga maksimum). Bo'sh bo'lsa standart. */
+    let coinConf = { rate_percent: 1.5, min_balance: 20000, max_per_order: 500000 };
+    try {
+      const cr = await getPool().query('SELECT key, value FROM settings WHERE key = ANY($1)', ['coins_earn_percent', 'coins_min_balance', 'coins_max_per_order']);
+      const cm = Object.fromEntries(cr.rows.map((x) => [x.key, x.value]));
+      const cp = Number(cm.coins_earn_percent), cb = Number(cm.coins_min_balance), cx = Number(cm.coins_max_per_order);
+      if (Number.isFinite(cp) && cp > 0) coinConf.rate_percent = cp;
+      if (Number.isFinite(cb) && cb >= 0) coinConf.min_balance = Math.round(cb);
+      if (Number.isFinite(cx) && cx > 0) coinConf.max_per_order = Math.round(cx);
+    } catch (ce) { /* DB yo'q — standartlar qaytadi */ }
+    return res.status(200).json({ ok: true, delivery: { fee: Number(process.env.DELIVERY_FEE ?? 0), threshold: freeThreshold }, coins: coinConf, ...(syncInfo ? { sync: syncInfo } : {}), cats: catsOut, items });
   } catch (e) {
     console.error('menu error', e);
     return res.status(500).json({ ok: false, error: 'Server xatosi' });

@@ -350,6 +350,7 @@ const TAB_ICON: Record<string, React.JSX.Element> = {
   fikrlar: <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>,
   coins: <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 6.5v11M9 9c0-1.4 1.3-2.5 3-2.5s3 1.1 3 2.5c0 2.7-6 1.8-6 4.5 0 1.4 1.3 2.5 3 2.5s3-1.1 3-2.5" /></svg>,
   reviews: <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z" /></svg>,
+  settings: <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>,
 }
 
 /* Telegram kirish xatosini tushunarli qilib ko'rsatish. */
@@ -386,6 +387,7 @@ function AdminSidebar() {
     { id: 'dash', to: '/admin/dash', label: t.aTabD, icon: TAB_ICON.dash },
     { id: 'customers', to: '/admin/customers', label: t.aTabC, icon: TAB_ICON.customers },
     { id: 'access', to: '/admin/access', label: t.aTabA, icon: TAB_ICON.access },
+    { id: 'settings', to: '/admin/settings', label: t.aTabSet, icon: TAB_ICON.settings },
   ]
   const on = (to: string) => to === '/admin' ? loc.pathname === '/admin' || loc.pathname === '/admin/orders' : loc.pathname.startsWith(to)
   return (
@@ -435,13 +437,14 @@ function AdminTabBar() {
     { id: 'dash', to: '/admin/dash', label: t.aTabD, icon: 'dash' },
     { id: 'customers', to: '/admin/customers', label: t.aTabC, icon: 'customers' },
     { id: 'access', to: '/admin/access', label: t.aTabA, icon: 'access' },
+    { id: 'settings', to: '/admin/settings', label: t.aTabSet, icon: 'settings' },
   ]
   const on = (to: string) => to === '/admin' ? loc.pathname === '/admin' || loc.pathname === '/admin/orders' : loc.pathname.startsWith(to)
   const onIdx = tabs.findIndex(tb => on(tb.to))
   /* Mijoz taraf Navbar bilan bir xil dizayn (faol tab: ikonka + matn pillasi) */
   return (
     <nav className="tk-tabbar lg:hidden" aria-label="admin">
-      <div className="tk-tab-pill tk-tab-pill-7">
+      <div className={`tk-tab-pill tk-tab-pill-${tabs.length}`}>
         <span className="tk-tab-ind" aria-hidden="true"
           style={{ transform: `translateX(${Math.max(onIdx, 0) * 100}%)`, opacity: onIdx < 0 ? 0 : 1 }} />
         {tabs.map(tb => {

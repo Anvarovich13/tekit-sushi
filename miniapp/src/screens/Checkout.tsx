@@ -13,7 +13,7 @@ import { PickupModal, MapLinksModal, pickupSummary, branchLabel } from '../compo
 const Line = ({ label, children }: any) => <div><div className="text-[13px] font-bold text-[var(--mut2)] mb-1.5">{label}</div>{children}</div>
 
 export default function Checkout({ variant = 'page', onBack, onDone }: { variant?: 'page' | 'panel'; onBack?: () => void; onDone?: () => void }) {
-  const { t, lang, cart, myOrders, setLang, clearCart, user, saveUser, saveMyOrder, refreshOrders, mode, setMode, deliveryCfg, pickup, ff, cust, setCust, coins, refreshCoins } = useStore()
+  const { t, lang, cart, myOrders, setLang, clearCart, user, saveUser, saveMyOrder, refreshOrders, mode, setMode, deliveryCfg, pickup, ff, cust, setCust, coins, refreshCoins, coinCfg } = useStore()
   const nav = useNavigate()
   const panel = variant === 'panel'
   const sum = cart.filter(l => l.q > 0).reduce((s, l) => s + l.q * l.price, 0)
@@ -219,7 +219,7 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
         else if (j?.error === 'when_too_soon' || j?.error === 'when_invalid' || j?.error === 'when_out_of_range') setErr(t.pickExpired)
         else if (j?.error === 'branch_invalid') setErr(t.pickNeed)
         else if (j?.error === 'unavailable_items') setErr(t.orderFail)
-        else if (j?.error === 'coins_locked') setErr(t.coinsErrLocked)
+        else if (j?.error === 'coins_locked') setErr(t.coinsErrLocked.replace('{n}', fmt(coinCfg.min_balance)))
         else if (j?.error === 'coins_exceed_balance') setErr(t.coinsErrBalance)
         else if (j?.error === 'coins_need_telegram') setErr(t.coinsErrTg)
         else throw new Error()
@@ -424,7 +424,7 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
                     {coinTyped > coinsBal && <div className="text-[12.5px] font-bold text-rose-500 mt-1">{t.coinsErrBalance}</div>}
                   </>
                 ) : (
-                  <div className="bg-navy-soft rounded-xl px-3 py-2.5 text-[13px] font-semibold text-[var(--acc)] leading-snug">{t.coinsLockedHint} · {t.coinsBalanceLabel}: {fmt(coinsBal)} coin</div>
+                  <div className="bg-navy-soft rounded-xl px-3 py-2.5 text-[13px] font-semibold text-[var(--acc)] leading-snug">{t.coinsLockedHint.replace('{n}', fmt(coinCfg.min_balance))} · {t.coinsBalanceLabel}: {fmt(coinsBal)} coin</div>
                 )}
               </Line>
             )}

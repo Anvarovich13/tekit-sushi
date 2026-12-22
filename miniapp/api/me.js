@@ -7,7 +7,7 @@
 // Mijoz autentifikatsiyasi: telefon + SMS OTP; sessiya cookie (brauzer yopilganda tugaydi, yangi sessiyada OTP qayta so'raladi).
 // SMS_PROVIDER=mock + SMS_MOCK_ECHO=1 bo'lgagina kod javobda qaytadi (dev_code) — faqat test uchun.
 import { getPool } from './_db.js';
-import { ensureCoinsSchema, resolveCoinAccount, COIN_MIN_BALANCE } from './_coins.js';
+import { ensureCoinsSchema, resolveCoinAccount, coinCfg } from './_coins.js';
 import { tgUserFrom, cors, rateLimit, failGuard, recordFail } from './_verify.js';
 import { sendSms } from './_sms.js';
 import {
@@ -139,8 +139,10 @@ async function handleCustomer(req, res, type) {
               const hist = await p.query(
                 'SELECT amount, kind, order_id, created_at FROM coin_txs WHERE tg_user_id = $1 ORDER BY id DESC LIMIT 10',
                 [acct]);
+              const wCfg = await coinCfg(p);
               coins = {
-                balance: bal, can_spend: bal >= COIN_MIN_BALANCE,
+                balance: bal, can_spend: bal >= wCfg.minBalance,
+                rate_percent: wCfg.percent, min_balance: wCfg.minBalance,
                 history: hist.rows.map((x) => ({ amount: Number(x.amount), kind: x.kind, order_id: x.order_id, at: x.created_at })),
               };
             }
@@ -379,8 +381,10 @@ export default async (req, res) => {
         const hist = await p.query(
           `SELECT amount, kind, order_id, created_at FROM coin_txs WHERE tg_user_id = $1 ORDER BY id DESC LIMIT 10`,
           [id]);
+        const tCfg = await coinCfg(p);
         coins = {
-          balance: bal, can_spend: bal >= COIN_MIN_BALANCE,
+          balance: bal, can_spend: bal >= tCfg.minBalance,
+          rate_percent: tCfg.percent, min_balance: tCfg.minBalance,
           history: hist.rows.map((x) => ({ amount: Number(x.amount), kind: x.kind, order_id: x.order_id, at: x.created_at })),
         };
       }

@@ -18,7 +18,7 @@ const ROW_ICON: Record<string, React.ReactNode> = {
 }
 
 export default function Profile({ variant = 'page' }: { variant?: 'page' | 'panel' }) {
-  const { t, lang, setLang, role, user, openOb, ff, cust, setCust, saveUser, showToast, coins, setCoins } = useStore()
+  const { t, lang, setLang, role, user, openOb, ff, cust, setCust, saveUser, showToast, coins, setCoins, coinCfg } = useStore()
   const kindLabel = (k: string) => (t as any)['coinsKind_' + k] || k
   /* Coin progressi: 20 000 coin chegarasiga (bepul yetkazib berish progressi uslubida) */
   const pct = coins ? Math.min(1, Math.max(0, coins.balance) / 20000) : 0
@@ -135,9 +135,9 @@ export default function Profile({ variant = 'page' }: { variant?: 'page' | 'pane
               <div className="h-full rounded-full bg-[var(--btn)] transition-[width] duration-500" style={{ width: `${Math.round(pct * 100)}%` }} />
             </div>) }
             <div className={(coins.can_spend ? 'mt-3' : 'mt-1.5') + ' text-[12px] font-bold text-[var(--ink2)]'}>
-              {coins.can_spend ? t.coinsReady : t.coinsLeftToUse.replace('{n}', fmt(Math.max(0, 20000 - coins.balance)))}
+              {coins.can_spend ? t.coinsReady : t.coinsLeftToUse.replace('{n}', fmt(Math.max(0, coinCfg.min_balance - coins.balance)))}
             </div>
-            <div className="mt-0.5 text-[12px] font-semibold text-[var(--mut2)]">{t.coinsHint}</div>
+            <div className="mt-0.5 text-[12px] font-semibold text-[var(--mut2)]">{t.coinsHint.replace('{p}', String(coinCfg.rate_percent))}</div>
             {coins.history.length > 0 && (
               <div className="mt-3 space-y-2 border-t border-navy-line pt-2.5">
                 {coins.history.slice(0, 3).map((h, i) => (

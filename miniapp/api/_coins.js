@@ -14,7 +14,32 @@
 import { getPool } from './_db.js';
 
 export const COIN_RATE = 0.015;          // 1,5% coin
-export const COIN_MIN_BALANCE = 20000;   // ishlatish uchun zarur balans
+export const COIN_MIN_BALANCE = 20000;   // ishlatish uchun zarur balans (standart, admin panel'dan o'zgartiriladi)
+
+/* Coin sozlamalari: admin panel "Sozlamalar" sahifasida o'rnatiladi
+   (settings jadvali: coins_earn_percent, coins_min_balance, coins_max_per_order).
+   DB'da qiymat yo'q yoki DB ochilmagan bo'lsa standartlar ishlaydi:
+   1,5% yig'im, 20 000 coin qulfi, buyurtmaga maksimum 500 000 coin. */
+const COIN_SETTING_KEYS = ['coins_earn_percent', 'coins_min_balance', 'coins_max_per_order'];
+const COIN_DEFAULT_MAX = 500000;         // buyurtmaga maksimum coin (standart)
+export async function coinCfg(pool) {
+  try {
+    const r = await pool.query('SELECT key, value FROM settings WHERE key = ANY($1)', [COIN_SETTING_KEYS]);
+    const map = Object.fromEntries(r.rows.map((x) => [x.key, x.value]));
+    const pct = Number(map.coins_earn_percent);
+    const minB = Number(map.coins_min_balance);
+    const maxO = Number(map.coins_max_per_order);
+    const percent = Number.isFinite(pct) && pct > 0 ? pct : Number(COIN_RATE * 100);
+    return {
+      percent,                              // foiz (masalan 1.5)
+      rate: percent / 100,                  // kasr ko'rinishi (0.015)
+      minBalance: Number.isFinite(minB) && minB >= 0 ? Math.round(minB) : COIN_MIN_BALANCE,
+      maxPerOrder: Number.isFinite(maxO) && maxO > 0 ? Math.round(maxO) : COIN_DEFAULT_MAX,
+    };
+  } catch {
+    return { percent: Number(COIN_RATE * 100), rate: COIN_RATE, minBalance: COIN_MIN_BALANCE, maxPerOrder: COIN_DEFAULT_MAX };
+  }
+}
 
 /* Coin qo'shiladigan holatlar: tasdiqlanganda beriladi; 'delivering' va 'done'
    ham qabul qilinadi, lekin coins_earned_at bir marta qo'riqlaydi. */
@@ -167,7 +192,9 @@ export async function earnOrderCoins(pool, orderId) {
       await c.query('COMMIT');
       return { earned: 0, skipped: true };
     }
-    const earn = Math.max(0, Math.floor(Number(row.grand_total || 0) * COIN_RATE));
+    /* Yig'im foizi: admin panel sozlamasi (coinCfg) — standart 1,5%. */
+    const cfg = await coinCfg(c);
+    const earn = Math.max(0, Math.floor(Number(row.grand_total || 0) * cfg.rate));
     /* Qator birinchi marta yaratilsa telefon ham yoziladi — keyinchalik
        telefon bo'yicha topilishi uchun. Mavjud qatorda faqat balans oshadi. */
     const u = await c.query(

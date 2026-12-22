@@ -150,6 +150,7 @@ export type Store = {
   pickup: PickupSel | null
   setPickup: (p: PickupSel | null) => void
   deliveryCfg: { fee: number; threshold: number }
+  coinCfg: { rate_percent: number; min_balance: number; max_per_order: number }
   ff: FF
   coins: CoinsState | null
   setCoins: (c: CoinsState | null) => void
@@ -243,6 +244,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   })
   const [navOpen, setNavOpenS] = useState(false)
   const [deliveryCfg, setDeliveryCfg] = useState<{ fee: number; threshold: number }>(() => ({ fee: 0, threshold: 200000 }))
+  /* Coin sozlamalari: /api/menu javobidan (admin "Sozlamalar" sahifasidagi
+     qiymatlar). Bo'sh bo'lsa standart: 1,5% yig'im, 20 000 qulf, 500 000 maks. */
+  const [coinCfg, setCoinCfg] = useState<{ rate_percent: number; min_balance: number; max_per_order: number }>(() => ({ rate_percent: 1.5, min_balance: 20000, max_per_order: 500000 }))
+  /* Server javobidagi coins obyektini holatga yozish (num=noto'g'ri bo'lsa standart) */
+  const applyCoinCfg = (c: any) => {
+    if (!c) return
+    const rate = Number(c.rate_percent), min = Number(c.min_balance), max = Number(c.max_per_order)
+    setCoinCfg({
+      rate_percent: Number.isFinite(rate) && rate > 0 ? rate : 1.5,
+      min_balance: Number.isFinite(min) && min >= 0 ? min : 20000,
+      max_per_order: Number.isFinite(max) && max > 0 ? max : 500000,
+    })
+  }
   // Filiallar va fulfillment sozlamalari: server /api/branches (yagona manba).
   // Fallback: server javob bermasa tasdiqlangan faktlar (2 filial, 24/7).
   const [ff, setFF] = useState<FF>(() => ({
@@ -394,6 +408,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           setCats([...new Set<string>(j.items.map((x: any) => String(x.cat)))].map(id => ({ id, uz: id, ru: id, en: undefined, emoji: null })))
         }
         if (j.delivery) setDeliveryCfg({ fee: Number(j.delivery.fee) || 0, threshold: Number(j.delivery.threshold) || 200000 })
+        applyCoinCfg(j.coins)
         setNetLost(false)
       } else {
         setProducts([]) // server javob bermasa: bo'sh menyu (iiko manba)
@@ -433,7 +448,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       fetch('/api/menu').then(r => r.ok ? r.json() : null).then((j: any) => {
         if (dead || !j) return
         const items = (j.ok && Array.isArray(j.items) && j.items.length) ? j.items : null
-        const sig = items ? JSON.stringify(items) + '|' + JSON.stringify(j.delivery || null) : ''
+        const sig = items ? JSON.stringify(items) + '|' + JSON.stringify(j.delivery || null) + '|' + JSON.stringify(j.coins || null) : ''
         if (!sig || sig === lastMenu) return
         lastMenu = sig
         setProducts(prev => (JSON.stringify(prev) === JSON.stringify(items) ? prev : items))
@@ -441,6 +456,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const next = { fee: Number(j.delivery.fee) || 0, threshold: Number(j.delivery.threshold) || 200000 }
           return (prev.fee === next.fee && prev.threshold === next.threshold) ? prev : next
         })
+        applyCoinCfg(j.coins)
       }).catch(() => {})
       fetch('/api/branches').then(r => r.ok ? r.json() : null).then((j: any) => {
         if (dead || !j?.ok || !Array.isArray(j.branches) || !j.branches.length) return
@@ -475,6 +491,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (j?.ok && Array.isArray(j.items) && j.items.length) {
         setProducts(j.items)
         if (j.delivery) setDeliveryCfg({ fee: Number(j.delivery.fee) || 0, threshold: Number(j.delivery.threshold) || 200000 })
+        applyCoinCfg(j.coins)
         setNetLost(false)
       }
       setMenuLoading(false)
@@ -505,8 +522,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const count = Object.values(cartMap).reduce<number>((s, v) => s + (typeof v === 'number' ? v : v.q), 0)
     const sum = lines.reduce((s, l) => s + l.q * (l.price + (l.modsPrice || 0)), 0)
     const ordersActiveCount = myOrders.filter(o => ['new', 'confirmed', 'cooking', 'delivering'].includes(o.status)).length
-  return { lang, setLang, t: T[lang] as Trans, products, cats, cart: lines, cartCount: count, cartSum: sum, add, setQty, clearCart, favs, toggleFav, toast, showToast, myOrders, ordersActiveCount, saveMyOrder, refreshOrders, sheetP, openP, closeP, role, roleReady, user, saveUser, ob, openOb, closeOb, mode, setMode, pickup, setPickup, deliveryCfg, ff, menuLoading, ordersLoaded, userChecked, netLost, menuRetrying, retryMenu, cust, setCust, coins, setCoins, refreshCoins, markRated }
-  }, [lang, cartMap, favs, toast, myOrders, sheetP, role, roleReady, products, cats, user, ob, setLang, add, setQty, clearCart, toggleFav, showToast, saveMyOrder, refreshOrders, openP, closeP, saveUser, openOb, closeOb, mode, setMode, pickup, setPickup, deliveryCfg, ff, menuLoading, ordersLoaded, userChecked, netLost, menuRetrying, retryMenu, cust, coins, refreshCoins, markRated])
+  return { lang, setLang, t: T[lang] as Trans, products, cats, cart: lines, cartCount: count, cartSum: sum, add, setQty, clearCart, favs, toggleFav, toast, showToast, myOrders, ordersActiveCount, saveMyOrder, refreshOrders, sheetP, openP, closeP, role, roleReady, user, saveUser, ob, openOb, closeOb, mode, setMode, pickup, setPickup, deliveryCfg, coinCfg, ff, menuLoading, ordersLoaded, userChecked, netLost, menuRetrying, retryMenu, cust, setCust, coins, setCoins, refreshCoins, markRated }
+  }, [lang, cartMap, favs, toast, myOrders, sheetP, role, roleReady, products, cats, user, ob, setLang, add, setQty, clearCart, toggleFav, showToast, saveMyOrder, refreshOrders, openP, closeP, saveUser, openOb, closeOb, mode, setMode, pickup, setPickup, deliveryCfg, coinCfg, ff, menuLoading, ordersLoaded, userChecked, netLost, menuRetrying, retryMenu, cust, coins, refreshCoins, markRated])
 
   const navValue = useMemo<NavState>(() => ({ navOpen, setNavOpen }), [navOpen, setNavOpen])
   return (

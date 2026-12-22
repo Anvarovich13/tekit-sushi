@@ -454,6 +454,7 @@ html[data-theme='dark'] .a-bad-text { color: #f87171; }
 /* admin panel: 6 ta tab bilan bir xil pill indikator */
 .tk-tab-pill-6 .tk-tab-ind { width: calc((100% - 14px) / 6); }
 .tk-tab-pill-7 .tk-tab-ind { width: calc((100% - 14px) / 7); }
+.tk-tab-pill-8 .tk-tab-ind { width: calc((100% - 14px) / 8); }
 
 /* Desktop (lg+): pastdan chiqadigan Sheet o'ng tomondagi yon panel ko'rinishida
    ochiladi — keng ekranlardagi savat/buyurtmalar/profil panellari bilan bir xil til. */

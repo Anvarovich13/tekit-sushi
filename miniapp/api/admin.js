@@ -367,7 +367,7 @@ export default async (req, res) => {
         return res.status(200).json({ ok: true, cats, items });
       }
       if (action === 'settings') {
-        const keys = ['pickup_prep_minutes', 'pickup_slot_minutes', 'pickup_days_ahead', 'delivery_eta_minutes', 'delivery_free_threshold'];
+        const keys = ['pickup_prep_minutes', 'pickup_slot_minutes', 'pickup_days_ahead', 'delivery_eta_minutes', 'delivery_free_threshold', 'coins_earn_percent', 'coins_min_balance', 'coins_max_per_order'];
         const r = await P.query(`SELECT key, value FROM settings WHERE key = ANY($1)`, [keys]);
         const map = Object.fromEntries(r.rows.map(x => [x.key, x.value]));
         // To'lov konfiguratsiyasi faqat O'QISH uchun: kalitlar Coolify env'da yashaydi,
@@ -433,9 +433,9 @@ export default async (req, res) => {
       const b = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
       const act = str(b.action, 24);
 
-      // ---- fulfillment sozlamalari (olib ketish jadvali, ETA) ----
+      // ---- sozlamalar (olib ketish jadvali, ETA, bepul yetkazish, coinlar) ----
       if (act === 'settings') {
-        const keys = ['pickup_prep_minutes', 'pickup_slot_minutes', 'pickup_days_ahead', 'delivery_eta_minutes', 'delivery_free_threshold'];
+        const keys = ['pickup_prep_minutes', 'pickup_slot_minutes', 'pickup_days_ahead', 'delivery_eta_minutes', 'delivery_free_threshold', 'coins_earn_percent', 'coins_min_balance', 'coins_max_per_order'];
         const val = b.settings || {};
         for (const k of keys) {
           if (!(k in val)) continue;
@@ -444,9 +444,12 @@ export default async (req, res) => {
           } else {
             const n = Number(val[k]);
             if (!Number.isFinite(n) || n <= 0) return res.status(400).json({ ok: false, error: `noto'g'ri qiymat: ${k}` });
+            // Yig'im foizi kasr bo'lishi mumkin (masalan 1.5) — shuning uchun
+            // faqat u yaxlitlanmaydi; qolgan kalitlar yaxlitlangan butun son.
+            const stored = k === 'coins_earn_percent' ? String(n) : String(Math.round(n));
             await P.query(
               'INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
-              [k, String(Math.round(n))]);
+              [k, stored]);
           }
         }
         const r = await P.query(`SELECT key, value FROM settings WHERE key = ANY($1)`, [keys]);

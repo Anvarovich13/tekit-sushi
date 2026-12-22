@@ -1,6 +1,6 @@
 import { getPool } from './_db.js';import { cors, rateLimit, tgUserFrom } from './_verify.js';
 import { readCust } from './_customer.js';
-import { ensureCoinsSchema, spendOrderCoins, coinsBalance, resolveCoinAccount, COIN_MIN_BALANCE } from './_coins.js';
+import { ensureCoinsSchema, spendOrderCoins, coinsBalance, resolveCoinAccount, coinCfg } from './_coins.js';
 import { createDelivery, quoteDelivery, scheduleDelivery, cityOf, TASHKENT_RE, addrNoteFrom } from './_delivery.js';
 import { effPrice } from './menu.js';
 import { createIikoOrder } from './_iiko.js';
@@ -345,7 +345,11 @@ export default async (req, res) => {
        Bu yerda mijoz so'ragan miqdor balans va summa bo'yicha tekshiriladi;
        yechish kiritishdan keyin, tranzaksiyada qayta tekshiriladi. */
     let coinsUsed = 0;
-    const coinsWanted = Math.max(0, Math.min(500000, Math.round(Number(o.coins_to_use) || 0)));
+    /* Coin sozlamalari: qulf balansi va buyurtmaga maksimum admin panel
+       "Sozlamalar" sahifasidan sozlanadi; o'qilmasa standartlar ishlaydi. */
+    let cCfg = { percent: 1.5, rate: 0.015, minBalance: 20000, maxPerOrder: 500000 };
+    try { cCfg = await coinCfg(pool); } catch (ce) { console.error('coins cfg', ce?.message); }
+    const coinsWanted = Math.max(0, Math.min(cCfg.maxPerOrder, Math.round(Number(o.coins_to_use) || 0)));
     /* Coin hisobi: Telegram sessiyasida tasdiqlangan tg_id; web (OTP) sessiyasida
        telefon raqam bo'yicha topilgan hisob. Hisob topilmasa coinlar
        qo'llanmaydi (buyurtma coinlarsiz davom etadi). */
@@ -359,7 +363,7 @@ export default async (req, res) => {
       try {
         await ensureCoinsSchema();
         const bal = await coinsBalance(pool, coinAcct);
-        if (bal < COIN_MIN_BALANCE) return res.status(422).json({ ok: false, error: 'coins_locked' });
+        if (bal < cCfg.minBalance) return res.status(422).json({ ok: false, error: 'coins_locked' });
         if (coinsWanted > bal) return res.status(422).json({ ok: false, error: 'coins_exceed_balance' });
         coinsUsed = Math.min(coinsWanted, grandTotal);
       } catch (ce) { console.error('coins check', ce?.message); }

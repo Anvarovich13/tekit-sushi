@@ -22,6 +22,7 @@ const AdminPromos = React.lazy(() => import('./screens/admin/AdminPromos'))
 const AdminFeedback = React.lazy(() => import('./screens/admin/AdminFeedback'))
 const AdminCoins = React.lazy(() => import('./screens/admin/AdminCoins'))
 const AdminReviews = React.lazy(() => import('./screens/admin/AdminReviews'))
+const AdminSettings = React.lazy(() => import('./screens/admin/AdminSettings'))
 import { AdminShell, AdminGate } from './screens/admin/common'
 import { TabBar, ProductSheet, FloatingCart, ScrollTop, GiftProgress, useIsWide, useCartPanelOpen, setCartPanelOpen, useOrdersPanelOpen, setOrdersPanelOpen, useProfilePanelOpen, setProfilePanelOpen, IcChevL } from './components/ui'
 import Onboarding from './screens/Onboarding'
@@ -257,6 +258,7 @@ export default function App() {
         <Route path="/admin/fikrlar" element={<AdminShell><AdminFeedback /></AdminShell>} />
         <Route path="/admin/coins" element={<AdminShell><AdminCoins /></AdminShell>} />
         <Route path="/admin/reviews" element={<AdminShell><AdminReviews /></AdminShell>} />
+        <Route path="/admin/settings" element={<AdminShell><AdminSettings /></AdminShell>} />
         <Route path="/review" element={<Review />} />
         <Route path="/review_telegram" element={<TgReviewRedirect />} />
       </Routes>
