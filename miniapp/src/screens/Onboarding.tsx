@@ -108,8 +108,17 @@ export default function Onboarding() {
   }
 
   return (
-    <div className="tk-ob fixed inset-0 z-[70] bg-[var(--brand-blue)] overflow-y-auto">
-      <div className="min-h-full flex flex-col">
+    /* Qatlam tuzilishi: mobilda o'zgarishsiz to'liq ekran. Desktopda (lg+)
+       esa markazda suzuvchi modal oyna: orqa fon qoraytirilib blur qilinadi,
+       oyna barcha qatlamlar (checkout sidebar z-80, modallar) USTIDA
+       ko'rinadi (z-[95]) — buyurtma sahifasi ortida qolib qolmaydi.
+       Fon bosilganda oyna yopilmaydi: yopish faqat mavjud orqaga/yopish
+       boshqaruvi orqali. */
+    <div className="fixed inset-0 z-[95]">
+      <div className="absolute inset-0 bg-[var(--brand-blue)] lg:bg-black/55 lg:backdrop-blur-md" aria-hidden="true" />
+      <div className="absolute inset-0 overflow-y-auto">
+        <div className="tk-ob relative min-h-full flex flex-col bg-[var(--brand-blue)] lg:min-h-0 lg:w-[560px] lg:mx-auto lg:my-[5vh] lg:rounded-[28px] lg:overflow-hidden lg:shadow-[0_40px_120px_rgba(4,10,40,.45)]">
+      <div className="min-h-full flex flex-col lg:min-h-0">
         <div className="px-5 pt-[calc(var(--sat)+22px)] pb-7 text-white lg:max-w-[620px] lg:mx-auto lg:pt-10">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -211,6 +220,8 @@ export default function Onboarding() {
       {/* 2-qadam: SMS kod oynasi (kod avtomatik yuboriladi, qayta yuborish ham bor) */}
       <OtpModal open={otpOpen} onClose={() => setOtpOpen(false)} phoneD={to9(phoneD)} name={name.trim()}
         onVerified={() => { setOtpOpen(false); haptic('success'); setStep(1) }} />
+        </div>
+      </div>
     </div>
   )
 }
