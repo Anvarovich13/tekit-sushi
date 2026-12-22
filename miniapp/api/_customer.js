@@ -1,8 +1,8 @@
 // Mijoz sessiyasi va telefon normalizatsiyasi (Eskiz OTP oqimi uchun).
 // Sessiya: imzolangan cookie (HMAC-SHA256), admin sessiyasidan alohida
-// cookie va maxfiy kalit bilan (tk-cust). Sessiya cookie (Max-Age yo'q):
-// brauzer yopilganda sessiya tugaydi va har yangi sessiyada telefon +
-// SMS OTP qayta so'raladi.
+// cookie va maxfiy kalit bilan (tk-cust). Cookie Doimiy (Max-Age = 180 kun):
+// brauzer yopilsa ham sessiya saqlanadi, telefon faqat BIR MARta so'raladi
+// (yangi qurilma yoki cookie tozalanganda yana so'raladi).
 import crypto from 'crypto';
 import { getPool } from './_db.js';
 
@@ -56,9 +56,10 @@ function cookieHeader(token, maxAge, secure) {
   const base = `${CUST_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax${maxAge === undefined ? '' : `; Max-Age=${maxAge}`}`;
   return secure ? `${base}; Secure` : base;
 }
-/* Sessiya cookie: Max-Age yo'q — brauzer yopilganda sessiya tugaydi,
-   yangi sessiyada telefon + OTP qayta so'raladi. */
-export function custCookieHeader(token, secure = true) { return cookieHeader(token, undefined, secure); }
+/* Sessiya cookie doimiy: Max-Age = MAX_AGE (180 kun). Shu tufayli mijoz
+   telefon raqamini faqat bir marta kiritadi (ro'yxatdan o'tishda),
+   keyingi kirishlarda cookie o'zi sessiyani tiklaydi. */
+export function custCookieHeader(token, secure = true) { return cookieHeader(token, MAX_AGE, secure); }
 export function custClearHeader(secure = true) { return cookieHeader('', 0, secure); }
 
 /* Kodni tekshirish uchun bir xil hash: sha256(kod:telefon:kalit) */

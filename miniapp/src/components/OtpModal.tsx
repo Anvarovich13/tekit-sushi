@@ -36,6 +36,9 @@ export default function OtpModal({ open, onClose, phoneD, name, onVerified }: {
       try {
         const j = await custOtpRequest(phoneD)
         if (dead) return
+        /* Raqam avval ro'yxatdan o'tgan bo'lsa server OTPsiz sessiya beradi:
+           kod oynasi umuman ochilmaydi, darhol "tasdiqlandi" deb hisoblanadi. */
+        if (j.verified && j.customer) { setBusy(false); onVerified(j.customer); return }
         setWait(j.wait || 60)
         if (j.dev_code) setDev(j.dev_code)
       } catch { if (!dead) setErr(t.otpFail) }

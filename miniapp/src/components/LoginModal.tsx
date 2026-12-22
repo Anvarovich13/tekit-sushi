@@ -66,7 +66,14 @@ export default function LoginModal({ open, onClose, initialPhoneD, onVerified }:
     if (!has) return
     let dead = false
     ;(async () => {
-      try { const j = await custOtpRequest(initialPhoneD!); if (!dead) setWait(j.wait || 60) }
+      try {
+        const j = await custOtpRequest(initialPhoneD!)
+        if (dead) return
+        /* Avval ro'yxatdan o'tgan raqam: server OTPsiz sessiya beradi —
+           kod qadami ochilmaydi, darhol kiradi. */
+        if (j.verified && j.customer) { onVerified(j.customer); return }
+        setWait(j.wait || 60)
+      }
       catch { if (!dead) setErr(t.otpFail) }
     })()
     return () => { dead = true }
@@ -104,6 +111,8 @@ export default function LoginModal({ open, onClose, initialPhoneD, onVerified }:
     setBusy(true); setErr('')
     try {
       const j = await custOtpRequest(to9(phone))
+      /* Avval ro'yxatdan o'tgan raqam: OTPsiz darhol kiradi. */
+      if (j.verified && j.customer) { onVerified(j.customer); return }
       setWait(j.wait || 60)
       setCode(''); setStep('code')
       haptic('success')

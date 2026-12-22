@@ -128,7 +128,7 @@ export async function custAddresses(): Promise<CustAddr[]> {
 export async function custAddressDel(id: number): Promise<void> {
   await fetch(`${API_BASE}/api/me?type=addresses&id=${id}`, { method: 'DELETE' })
 }
-export async function custOtpRequest(phoneD: string): Promise<{ ok: boolean; wait?: number; dev_code?: string }> {
+export async function custOtpRequest(phoneD: string): Promise<{ ok: boolean; wait?: number; dev_code?: string; verified?: boolean; customer?: Cust }> {
   const r = await fetch(`${API_BASE}/api/me?type=otp-request`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ phone: phoneD }),

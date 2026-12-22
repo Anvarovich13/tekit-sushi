@@ -169,6 +169,30 @@ async function handleCustomer(req, res, type) {
 
   if (type === 'otp-request') {
     if (!phone) return res.status(400).json({ ok: false, error: 'bad_phone' });
+    /* Ega qarori (2026-12-22, hammasi test foydalanuvchilar): telefon raqami
+       faqat BIR MARta so'raladi. Avval ro'yxatdan o'tgan raqam (customers
+       jadvalida bor) SMS/OTP o'tkazilmasdan darhol tizimga kiritiladi —
+       sessiya cookie shu yerda beriladi. Yangi raqam uchun oddiy
+       ro'yxatdan o'tish (SMS kod) bir marta ishlaydi va u ham keyin
+       qayta so'ralmaydi. Kod tekshiruvi faqat yangi raqamlarda qoladi. */
+    try {
+      /* Belgilangan raqam: (1) web ro'yxatidan o'tgan (customers) yoki
+         (2) bot_users'da telefon tasdiqlangan (phone_verified_at). Telefon
+         bazada xil formatda turishi mumkin (+998..., 998..., 9 xona),
+         shuning uchun faqat raqamlarni solishtiramiz (oxirgi 9 xona). */
+      const known = await getPool().query(
+        `SELECT 1 FROM customers WHERE phone = $1
+         UNION ALL
+         SELECT 1 FROM bot_users
+          WHERE phone IS NOT NULL AND phone_verified_at IS NOT NULL
+            AND right(regexp_replace(phone, '[^0-9]', '', 'g'), 9) = right($1, 9)
+         LIMIT 1`, [phone]);
+      if (known.rows[0]) {
+        res.setHeader('Set-Cookie', custCookieHeader(makeCustToken(phone)));
+        await getPool().query('UPDATE customers SET last_seen_at = now() WHERE phone = $1', [phone]);
+        return res.status(200).json({ ok: true, verified: true, customer: { phone } });
+      }
+    } catch (ke) { /* DB xatosi — oddiy OTP oqimiga o'tamiz */ }
     // Spimga qarshi: har bir yo'nalish o'z chegarasi bilan
     if (!(await rateLimit(req, `otp-req:${phone}`, 5, 3600e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 3600 });
     if (!(await rateLimit(req, `otp-req-ip:${ipOf(req)}`, 10, 3600e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 3600 });
