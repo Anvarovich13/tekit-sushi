@@ -183,7 +183,16 @@ export function openPayPage(url: string) {
   if (!/^https:\/\//i.test(url)) return
   try { if (TGA?.isFullscreen) TGA.exitFullscreen?.() } catch {}
   try { TGA?.BackButton?.hide?.() } catch {}
+  try { sessionStorage.setItem(PAY_KEY, String(Date.now())) } catch {}
   window.location.assign(url)
+}
+
+/* Mijoz shu oynada to'lov sahifasiga o'tgan va (1 soat ichida) return_url
+   orqali Buyurtmalarga qaytganmi — App.tsx dagi TgOnly shuni tekshiradi. */
+const PAY_KEY = 'tk-pay-open'
+export function cameFromPayment(): boolean {
+  if (window.location.pathname !== '/orders') return false
+  try { return Date.now() - Number(sessionStorage.getItem(PAY_KEY) || 0) < 3600e3 } catch { return false }
 }
 
 export function tgUser(): { id: number; first_name?: string; username?: string; photo_url?: string } | null {

@@ -29,20 +29,20 @@ import { AdminShell, AdminGate } from './screens/admin/common'
 import { TabBar, ProductSheet, FloatingCart, ScrollTop, GiftProgress, useIsWide, useCartPanelOpen, setCartPanelOpen, useOrdersPanelOpen, setOrdersPanelOpen, useProfilePanelOpen, setProfilePanelOpen, IcChevL } from './components/ui'
 import Onboarding from './screens/Onboarding'
 import { useStore } from './lib/store'
-import { TGA } from './lib/tg'
+import { TGA, cameFromPayment } from './lib/tg'
 import { lockPageScroll } from './lib/scrolllock'
 import { initBackButton, useBackLayer } from './lib/backstack'
 import { LoadingScreen, OfflineBanner } from './components/status'
 
-/* Brauzerdagi yo'naltirish (2026-12-22): tekit.uz oddiy brauzerda ochilsa,
-   buyurtma/savat/profil sahifalari ishlamaydi (login va to'lov Telegram
-   kontekstiga bog'liq), shuning uchun ular bosh sahifaga qaytariladi.
-   Telegram ichida (initData bor) hech narsa o'zgarmaydi: sahifalar o'z holicha
-   ishlaydi. Yon panellar (savat va buyurtmalar drawerlari) brauzerda ham
-   o'z joyida qoladi, admin panel ham tegilmaydi. */
+/* Brauzerda savat/buyurtma/profil sahifalariga TASHQARIDAN to'g'ridan-to'g'ri
+   kirilsa (manzil qo'lda yozilsa yoki havola ochilsa) bosh sahifaga qaytariladi.
+   Ilova ICHIDAGI o'tishlar (tabbar, savat, checkout) va sahifani yangilash ishlaydi:
+   react-router faqat tashqi kirishda location.key ni 'default' qiladi.
+   To'lov sahifasidan qaytish ham ruxsat etiladi (cameFromPayment).
+   Telegram ichida (initData bor) cheklov yo'q. */
 function TgOnly({ children }: { children: React.ReactNode }) {
-  /* initData faqat Telegram ichida mavjud: brauzerda TGA umuman yo'q. */
-  if (TGA?.initData) return <>{children}</>
+  const { key } = useLocation()
+  if (TGA?.initData || key !== 'default' || cameFromPayment()) return <>{children}</>
   return <Navigate to="/" replace />
 }
 
