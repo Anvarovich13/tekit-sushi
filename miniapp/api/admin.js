@@ -270,7 +270,7 @@ export default async (req, res) => {
         const [o, st, catsR, itemsR, promosR, riskR, syncR, revR, revCR, clickR] = await Promise.all([
           P.query(`SELECT id, created_at, name, phone, address, branch, delivery_type, payment, total, status, status_note,
                           items, note, delivery_time, promo_code, discount, iiko_order_id, iiko_error,
-                          delivery_provider, delivery_status, delivery_fee, delivery_data, payment_status, payment_url,
+                          delivery_provider, delivery_status, delivery_external_id, delivery_fee, delivery_data, payment_status, payment_url,
                           coins_used, coins_earned
                    FROM orders ORDER BY id DESC LIMIT 300`),
           buildStats(P, 7),
@@ -301,7 +301,7 @@ export default async (req, res) => {
         const r = await P.query(
           `SELECT id, created_at, name, phone, address, branch, delivery_type, payment, total, status, status_note,
                   items, note, delivery_time, promo_code, discount, iiko_order_id, iiko_error,
-                  delivery_provider, delivery_status, delivery_fee, delivery_data, payment_status, payment_url,
+                  delivery_provider, delivery_status, delivery_external_id, delivery_fee, delivery_data, payment_status, payment_url,
                   coins_used, coins_earned
            FROM orders ORDER BY id DESC LIMIT 300`);
         const riskR = await P.query(`SELECT phone, count(*)::int AS cancels FROM orders WHERE status = 'cancelled' GROUP BY phone`);

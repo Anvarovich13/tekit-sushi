@@ -195,7 +195,9 @@ export async function createDelivery(order) {
           { address: order.address || '', ...(dest ? { lat: dest.lat, lon: dest.lon } : {}) },
         ],
         source_time: tmSourceTime(),
-        comment: [order.note, order.addr_note, order.status_note].filter(Boolean).join('; ').slice(0, 500),
+        // Bizning buyurtma raqami comment'ning birinchi qismi: kuryer TM dagi o'z raqamiga qarab
+        // bizning Buyurtma #N ga moslashtira oladi (o'z raqamimiz barcha tizimlarda bir xil).
+        comment: [`Buyurtma #${order.id}`, order.note, order.addr_note, order.status_note].filter(Boolean).join('; ').slice(0, 500),
         check_duplicate: false,
         ...clientIdParam(),
       };

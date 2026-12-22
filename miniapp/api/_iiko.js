@@ -698,7 +698,9 @@ export async function createIikoOrder(pool, order) {
         if (typeId) discounts = [{ discountTypeId: typeId, sum: discountSum, type: 'RMS' }];
       } catch (de) { console.error('iiko discount type', de && de.message); }
     }
-    const commentParts = [order.addr_note, order.note, order.name ? `Ism: ${order.name}` : null,
+    // Bizning buyurtma raqami comment'ning birinchi qismi: iiko adminlari bizning raqam bilan moslashtira oladi.
+    // (iiko'ning o'z id si alohida: orders.iiko_order_id da saqlanadi.)
+    const commentParts = [`Buyurtma #${order.id}`, order.addr_note, order.note, order.name ? `Ism: ${order.name}` : null,
       order.promo_code ? `Promokod: ${order.promo_code}` : null].filter(Boolean);
     const orderBody = {
       items: iikoItems,

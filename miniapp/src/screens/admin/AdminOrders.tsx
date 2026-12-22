@@ -159,7 +159,7 @@ function Body() {
               <>
                 {o.delivery_type !== 'pickup' && o.delivery_status && (
                   <div className="flex gap-1.5"><span>🛵</span>
-                    <span>{o.delivery_status}{o.delivery_provider && o.delivery_provider !== 'own' ? ` · ${o.delivery_provider}` : ''}</span>
+                    <span>{o.delivery_status}{o.delivery_provider && o.delivery_provider !== 'own' ? ` · ${o.delivery_provider}` : ''}{o.delivery_provider && o.delivery_provider !== 'own' && o.delivery_external_id ? ` · taxi ${o.delivery_external_id}` : ''}</span>
                   </div>
                 )}
                 {crew && (
