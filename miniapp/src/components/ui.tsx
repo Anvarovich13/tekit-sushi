@@ -892,6 +892,13 @@ export const IcWeight = () => (
   </svg>
 )
 
+/* Foydalanuvchi xatosi (2026-12-22): tab almashinib Home'ga qaytganda menyu "glitch" qilar edi —
+   har safar 20+ karta stagger bilan yuqoridan sakrab tushardi va ScrollRestorer skrollini tiklashi
+   bilan bir vaqtda harakatlanardi. Yechim: sessiyada birinchi ochilishda to'liq "anim-up" bounce
+   saqlanadi, keyingi ochilishlarda esa faqat yengil opacity fade (anim-fade) — kartalar joyida
+   turadi, hech narsa sakramaydi. Modul darajasidagi bayroq HMR/dastlabki yuklamadan qat'i nazar
+   sessiya bo'ylab ishlaydi. */
+let productCardAnimatedOnce = false
 export const ProductCard = React.memo(function ProductCard({ p, i = 0 }: { p: Product; i?: number }) {
   const { cart, add, setQty, lang, t, openP } = useStore()
   const imgRef = useRef<HTMLImageElement | null>(null) // savatga uchish animatsiyasi manbasi
@@ -910,6 +917,9 @@ export const ProductCard = React.memo(function ProductCard({ p, i = 0 }: { p: Pr
   const [anim, setAnim] = useState<number | null>(null)
   const okTimer = useRef<number | null>(null)
   useEffect(() => () => { if (okTimer.current) window.clearTimeout(okTimer.current) }, [])
+  /* Birinchi renderdagi kartalar anim-up bilan chiqadi; effectlardan keyin bayroq yoqiladi,
+     shuning uchun keyingi remountlar (tab almashinuvi) faqat anim-fade oladi. */
+  useEffect(() => { productCardAnimatedOnce = true }, [])
   // Interaktivlik davomida mahsulot savatdan olib tashlangan bo'lsa (boshqa kartochka,
   // savat sahifasi va h.k.) eskirgan "qo'shildi" tasdig'i qolmasin: darhol bazaviy holat.
   useEffect(() => { if (!inCart && ok) { setOk(false); setAnim(null) } }, [inCart, ok])
@@ -922,7 +932,7 @@ export const ProductCard = React.memo(function ProductCard({ p, i = 0 }: { p: Pr
   }
   return (
     <article data-pc={p.id} onClick={() => { haptic(); openP(p) }}
-      className="anim-up cursor-pointer relative flex flex-col h-full"
+      className={`${productCardAnimatedOnce ? 'anim-fade' : 'anim-up'} cursor-pointer relative flex flex-col h-full`}
       style={{ animationDelay: `${Math.min(i * 40, 280)}ms` }}>
       <div className={`relative aspect-square rounded-[12px] overflow-hidden bg-[var(--sheet)] shrink-0 ${inCart ? 'ring-1 ring-inset ring-[var(--chip-on)]/45' : ''}`}>
         <img ref={imgRef} src={pImg(p) || undefined} alt={pName(p, lang)} loading="lazy" decoding="async" className="w-full h-full object-cover" />
@@ -1825,7 +1835,7 @@ export function GiftProgress() {
         <div className="hidden lg:block absolute right-full top-1/2 -translate-y-1/2 mr-2.5 opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 motion-safe:transition-[opacity,transform] duration-300 pointer-events-none">
           <div className="rounded-2xl bg-[var(--sheet)] border border-[var(--line2)] shadow-[0_14px_30px_-12px_rgba(0,0,0,.45)] px-4 py-2.5">
             <div className="text-[13px] font-extrabold text-[var(--ink)] whitespace-nowrap">{done ? t.fdDone : t.fdLeft.replace('{x}', fmt(left))}</div>
-            <div className="text-[11px] font-semibold text-[var(--mut2)] whitespace-nowrap mt-0.5">{done ? t.fdDoneSub : t.fdTo}</div>
+            <div className="text-[11px] font-semibold text-[var(--mut2)] whitespace-nowrap mt-0.5">{done ? t.fdDoneSub.replace('{x}', fmt(threshold)) : t.fdTo}</div>
           </div>
         </div>
         <button onClick={() => { haptic('light'); setOpen(true) }} aria-label="gift" className="relative w-[var(--float-size)] h-[var(--float-size)] grid place-items-center active:scale-95 transition-transform cursor-pointer">
@@ -1858,7 +1868,7 @@ export function GiftProgress() {
             ) : (
               <>
                 <div className="mt-3 text-[17px] font-extrabold text-[var(--ink)]">{t.fdDone}</div>
-                <div className="mt-0.5 text-[12.5px] font-semibold text-[var(--mut2)]">{t.fdDoneSub}</div>
+                <div className="mt-0.5 text-[12.5px] font-semibold text-[var(--mut2)]">{t.fdDoneSub.replace('{x}', fmt(threshold))}</div>
               </>
             )}
             <button onClick={() => setOpen(false)} className="press mt-4 w-full py-3 rounded-2xl bg-[var(--btn)] text-[var(--btn-ink)] text-[14px] font-extrabold">{t.cityOk}</button>

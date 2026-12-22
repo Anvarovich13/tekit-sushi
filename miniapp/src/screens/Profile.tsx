@@ -18,7 +18,7 @@ const ROW_ICON: Record<string, React.ReactNode> = {
 }
 
 export default function Profile({ variant = 'page' }: { variant?: 'page' | 'panel' }) {
-  const { t, lang, setLang, role, user, openOb, ff, cust, setCust, saveUser, showToast, coins, setCoins, coinCfg } = useStore()
+  const { t, lang, setLang, role, user, openOb, ff, cust, setCust, saveUser, showToast, coins, setCoins, coinCfg, deliveryCfg } = useStore()
   const kindLabel = (k: string) => (t as any)['coinsKind_' + k] || k
   /* Coin progressi: 20 000 coin chegarasiga (bepul yetkazib berish progressi uslubida) */
   const pct = coins ? Math.min(1, Math.max(0, coins.balance) / 20000) : 0
@@ -78,7 +78,7 @@ export default function Profile({ variant = 'page' }: { variant?: 'page' | 'pane
       case 'delivery':
         return (
           <div className="bg-[var(--panel)] border border-navy-line rounded-[18px] px-4 py-1 divide-y divide-navy-line">
-            {infoRow(t.dpDelivery, <span className="text-[var(--ok)]">{t.dpFree}</span>)}
+            {infoRow(t.dpDelivery, <span className="text-[var(--ok)]">{t.dpFree.replace('{x}', fmt(deliveryCfg?.threshold || 200000))}</span>)}
             {infoRow(t.dpTime, t.dpTimeVal)}
             {infoRow(t.dpPay, t.dpPayVal)}
             {infoRow(t.dpSoon, '', true)}

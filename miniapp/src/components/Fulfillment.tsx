@@ -675,7 +675,8 @@ export function PickupModal({ open, onClose, switchTo }: { open: boolean; onClos
  * Birinchi kirgan odam uchun yo'l xaritasi: har bir kartada nima bolishi va
  * keyingi qadam nima ekanligi korinadi; pastda umumiy yo'l xaritasi turadi. */
 export function InitialChoiceModal({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick?: (m: 'delivery' | 'pickup') => void }) {
-  const { t, setMode } = useStore()
+  // dpFree'dagi {x} admin paneldagi 'delivery_free_threshold' bilan to'ldiriladi (env faqat zaxira)
+  const { t, setMode, deliveryCfg } = useStore()
   /* Tanlov: rejim ornasiladi, modal yopiladi va mos modal (manzil/filial)
      ochiladi — avval modal ozida qolib ketib, ilova bloklanib turardi. */
   const choose = (m: 'delivery' | 'pickup') => { haptic('medium'); setMode(m); onPick?.(m) }
@@ -693,7 +694,7 @@ export function InitialChoiceModal({ open, onClose, onPick }: { open: boolean; o
             <span className="text-[16px] font-extrabold text-[var(--ink)] block leading-tight">{t.fcDel}</span>
             <span className="text-[13.5px] font-medium text-[var(--mut2)] mt-0.5 block leading-snug">{t.fcDelSub}</span>
             <span className="flex items-center gap-1.5 mt-2 flex-wrap">
-              <span className="text-[11.5px] font-extrabold px-2 py-1 rounded-full bg-[var(--acc-soft10)] text-[var(--acc)]">{t.dpFree}</span>
+              <span className="text-[11.5px] font-extrabold px-2 py-1 rounded-full bg-[var(--acc-soft10)] text-[var(--acc)]">{t.dpFree.replace('{x}', fmt(deliveryCfg?.threshold || 200000))}</span>
               <span className="text-[11.5px] font-extrabold px-2 py-1 rounded-full bg-[var(--acc-soft10)] text-[var(--acc)]">{t.dpTimeVal}</span>
             </span>
             <span className="text-[12.5px] font-extrabold text-[var(--acc)] mt-2 block">{t.fcNextDel}</span>
