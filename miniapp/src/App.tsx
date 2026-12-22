@@ -24,6 +24,7 @@ const AdminDelivery = React.lazy(() => import('./screens/admin/AdminDelivery'))
 const AdminCoins = React.lazy(() => import('./screens/admin/AdminCoins'))
 const AdminReviews = React.lazy(() => import('./screens/admin/AdminReviews'))
 const AdminSettings = React.lazy(() => import('./screens/admin/AdminSettings'))
+const NotFound = React.lazy(() => import('./screens/NotFound'))
 import { AdminShell, AdminGate } from './screens/admin/common'
 import { TabBar, ProductSheet, FloatingCart, ScrollTop, GiftProgress, useIsWide, useCartPanelOpen, setCartPanelOpen, useOrdersPanelOpen, setOrdersPanelOpen, useProfilePanelOpen, setProfilePanelOpen, IcChevL } from './components/ui'
 import Onboarding from './screens/Onboarding'
@@ -276,6 +277,10 @@ export default function App() {
         <Route path="/admin/settings" element={<AdminShell><AdminSettings /></AdminShell>} />
         <Route path="/review" element={<Review />} />
         <Route path="/review_telegram" element={<TgReviewRedirect />} />
+        {/* 404: mavjud bo'lmagan barcha manzillar uchun catch-all (masalan tekit.uz/random).
+            Telegram va brauzerda bir xil ko'rinadi; admin panel va yuqoridagi yo'naltirishlar
+            undan oldin ishlaydi. */}
+        <Route path="*" element={<NotFound />} />
       </Routes>
       </React.Suspense>
       </main>

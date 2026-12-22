@@ -37,7 +37,9 @@ export default function Review() {
   }, [code])
 
   async function send() {
-    if (busy || rating < 1) return
+    /* Matn majburiy (2026-12-22): izohsiz sharh yuborilmaydi; ism va telefon
+       ixtiyoriy qoladi. Tugma ham matn bo'lmuncha o'chirilgan. */
+    if (busy || rating < 1 || !text.trim()) return
     setBusy(true)
     try {
       const r = await fetch('/api/me?type=review-submit', {
@@ -97,7 +99,7 @@ export default function Review() {
             )}
             <textarea value={text} onChange={e => setText(e.target.value.slice(0, 800))} placeholder={t.revTextPh}
               className="mt-3 w-full min-h-[110px] rounded-[16px] bg-[var(--bg)] border border-navy-line p-3.5 text-[14px] font-semibold text-[var(--ink)] outline-none focus:border-[var(--btn)] placeholder:text-[var(--mut3)]" />
-            <button onClick={send} disabled={busy || rating < 1}
+            <button onClick={send} disabled={busy || rating < 1 || !text.trim()}
               className="mt-3 w-full h-[52px] rounded-[16px] bg-[var(--btn)] text-[var(--btn-ink)] text-[15px] font-extrabold disabled:opacity-40 active:scale-[0.99]">
               {t.revSend}
             </button>

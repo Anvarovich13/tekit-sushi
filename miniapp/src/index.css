@@ -149,6 +149,23 @@ input:-webkit-autofill, textarea:-webkit-autofill, select:-webkit-autofill {
 .hero-bg { background: linear-gradient(115deg, #FFE9EC 0%, #FDF2F4 100%); }
 .wm { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='340' height='150'><text x='0' y='60' font-size='54' font-weight='800' fill='none' stroke='white' stroke-opacity='.5' font-family='Arial'>TEKIT ティキット</text><text x='170' y='130' font-size='54' font-weight='800' fill='none' stroke='white' stroke-opacity='.5' font-family='Arial'>TEKIT ティキット</text></svg>"); background-size: 340px 150px; }
 @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+
+/* 404 sahifa animatsiyalari: sushi yuqori-past suzadi, to'lqin chapga-o'ngga
+   siljiydi. prefers-reduced-motion foydalanuvchisi uchun suzish o'chiriladi
+   (kirish fadeUp animatsiyasi anim-up'da qoladi). */
+@keyframes nfFloat {
+  0%, 100% { transform: translateY(0) rotate(-4deg) }
+  50% { transform: translateY(-10px) rotate(4deg) }
+}
+@keyframes nfWave {
+  0%, 100% { transform: translateX(0) }
+  50% { transform: translateX(7px) }
+}
+.nf-float { animation: nfFloat 3.2s ease-in-out infinite; }
+.nf-wave { animation: nfWave 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .nf-float, .nf-wave { animation: none }
+}
 .anim-fade { animation: fadeIn .25s ease-out both; }
 
 /* suzuvchi boshqaruvlar: yagona o'lchov tokeni va bitta qator */
