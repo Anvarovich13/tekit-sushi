@@ -21,7 +21,7 @@ async function ensureImgsSchema(pool) {
 
 // Bir rasmni iikodan yuklab, 640px webp qilib bazaga keshlaydi.
 // /api/img birinchi ko'rishda shu funksiyani ishlatadi (bitta mantiq).
-export async function ensureThumb(pool, id, url) {
+export async function ensureThumb(pool, id, url, opts = {}) {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), 12000);
   let up;
@@ -33,7 +33,7 @@ export async function ensureThumb(pool, id, url) {
   if (!up.ok) throw new Error('upstream ' + up.status);
   const buf = Buffer.from(await up.arrayBuffer());
   const webp = await sharp(buf).rotate()
-    .resize({ width: 640, height: 640, fit: 'inside', withoutEnlargement: true })
+    .resize({ width: opts.width || 640, height: opts.width || 640, fit: 'inside', withoutEnlargement: true })
     .webp({ quality: 80 })
     .toBuffer();
   await pool.query(

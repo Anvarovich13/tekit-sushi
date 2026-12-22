@@ -9,6 +9,8 @@ html{ background:var(--bg); }@tailwind base;
   --line:#E8ECF2; --line2:#DCE2EB;
   --ink:#101821; --ink2:#3D4859; --ink3:#4A5568;
   --mut:#5A6472; --mut2:#8A93A0; --mut3:#B4BCC9;
+  /* mut2s: kichik matn uchun kontrast talabiga mos variant (PageSpeed: color contrast) */
+  --mut2s:#5D6875;
   --brand-blue:#0F1E9A; /* yagona brend manbasi: logodagi ko'k kit */
   --btn:var(--brand-blue); --btn-ink:#FFFFFF; --chip-on:var(--brand-blue); --chip-on-ink:#FFFFFF; --ok:#0E9F6E;
   /* Mobil header yuzasi: yorug'likda brend ko'k; tunda qorong'i sirt (pastda) */
@@ -30,6 +32,7 @@ html{ background:var(--bg); }@tailwind base;
   --line:#1E2631; --line2:#2A3442;
   --ink:#F2F5F9; --ink2:#C7CFDB; --ink3:#A2A9C6;
   --mut:#8A93B8; --mut2:#6E7787; --mut3:#4A5270;
+  --mut2s:#8A93A0;
   /* Tunda ham brend ko'k saqlanadi: tugmalar oq bo'lib qolmasin.
      #29A8E0 (--acc-on-dark) — qorong'u fonda o'qiladigan brend ko'k. */
   --btn:var(--acc-on-dark); --btn-ink:#0F1720; --chip-on:#FFFFFF; --chip-on-ink:#0F1720; --ok:#34D399;

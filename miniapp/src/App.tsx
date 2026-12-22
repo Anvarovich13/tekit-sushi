@@ -8,18 +8,20 @@ import Checkout from './screens/Checkout'
 import Orders from './screens/Orders'
 import History from './screens/History'
 import Profile from './screens/Profile'
-import AdminDash from './screens/admin/AdminDash'
-import AdminCustomers from './screens/admin/AdminCustomers'
-import AdminAccess from './screens/admin/AdminAccess'
-import AdminOrders from './screens/admin/AdminOrders'
-import AdminMenu from './screens/admin/AdminMenu'
-import AdminCats from './screens/admin/AdminCats'
-import AdminItemForm from './screens/admin/AdminItemForm'
-import AdminPromos from './screens/admin/AdminPromos'
-import AdminFeedback from './screens/admin/AdminFeedback'
-import AdminCoins from './screens/admin/AdminCoins'
-import AdminReviews from './screens/admin/AdminReviews'
 import Review from './screens/Review'
+/* Admin ekranlari alohida chunk'larda yuklanadi (React.lazy): oddiy mijoz
+   bosh sahifada ularni umuman yuklamaydi, PageSpeed "unused JS" kamayadi. */
+const AdminDash = React.lazy(() => import('./screens/admin/AdminDash'))
+const AdminCustomers = React.lazy(() => import('./screens/admin/AdminCustomers'))
+const AdminAccess = React.lazy(() => import('./screens/admin/AdminAccess'))
+const AdminOrders = React.lazy(() => import('./screens/admin/AdminOrders'))
+const AdminMenu = React.lazy(() => import('./screens/admin/AdminMenu'))
+const AdminCats = React.lazy(() => import('./screens/admin/AdminCats'))
+const AdminItemForm = React.lazy(() => import('./screens/admin/AdminItemForm'))
+const AdminPromos = React.lazy(() => import('./screens/admin/AdminPromos'))
+const AdminFeedback = React.lazy(() => import('./screens/admin/AdminFeedback'))
+const AdminCoins = React.lazy(() => import('./screens/admin/AdminCoins'))
+const AdminReviews = React.lazy(() => import('./screens/admin/AdminReviews'))
 import { AdminShell, AdminGate } from './screens/admin/common'
 import { TabBar, ProductSheet, FloatingCart, ScrollTop, GiftProgress, useIsWide, useCartPanelOpen, setCartPanelOpen, useOrdersPanelOpen, setOrdersPanelOpen, useProfilePanelOpen, setProfilePanelOpen, IcChevL } from './components/ui'
 import Onboarding from './screens/Onboarding'
@@ -231,6 +233,7 @@ export default function App() {
     <>
       {/* A11y: sahifa mazmuni bitta <main> landmark ichida (PageSpeed: "no main landmark") */}
       <main className={wide ? 'lg:max-w-[1240px] lg:mx-auto' : undefined}>
+      <React.Suspense fallback={<LoadingScreen />}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/cat/:cat" element={<Cat />} />
@@ -257,6 +260,7 @@ export default function App() {
         <Route path="/review" element={<Review />} />
         <Route path="/review_telegram" element={<TgReviewRedirect />} />
       </Routes>
+      </React.Suspense>
       </main>
       {!isAdmin && booting && <LoadingScreen />}
       <OfflineBanner />

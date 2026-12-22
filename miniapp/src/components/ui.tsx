@@ -16,6 +16,10 @@ import { BrandLogo } from './topbar/brand-logo'
 import { useBackLayer } from '../lib/backstack'
 
 const CDN = 'https://cdn.delever.uz/delever/'
+/* Banner rasmlari CDN'dan ~200KB katta JPG/WebP bo'lib keladi. /api/img?b=...
+   ularni birinchi ko'rishda 960px webp qilib kichraytirib bazada keshlaydi
+   (~40KB), PageSpeed "image savings" muammosi kamayadi. */
+const bannerImg = (name: string) => '/api/img?b=' + encodeURIComponent(CDN + name)
 
 /* ---------- ikonkalar (Phosphor — yagona uslub) ---------- */
 export const IcBag = ({ s = 26 }: { s?: number }) => (
@@ -691,10 +695,10 @@ export function CatalogNav({ q, setQ, chips, active, onSelect, tapSeq = 0 }: {
 
 /* ---------- promo slayder ---------- */
 const SLIDES: { img: string; b: 'heroB1' | 'heroB2' | 'heroB3' | 'heroB4'; ti: 'heroT1' | 'heroT2' | 'heroT3' | 'heroT4'; s: 'heroS1' | 'heroS2' | 'heroS3' | 'heroS4'; to: string }[] = [
-  { img: CDN + '2705b64b-3608-4b1b-bd69-adeb50ff7151', b: 'heroB1', ti: 'heroT1', s: 'heroS1', to: '/' },
-  { img: CDN + '0c72e513-3fb1-43e1-9577-f89b156d45eb', b: 'heroB2', ti: 'heroT2', s: 'heroS2', to: '/' },
-  { img: CDN + '4f6ef42a-e6ed-424d-80d2-8ae96078d201', b: 'heroB3', ti: 'heroT3', s: 'heroS3', to: '/cat/hit' },
-  { img: CDN + '4dd85d27-a179-4483-816e-99ddede741e8', b: 'heroB4', ti: 'heroT4', s: 'heroS4', to: '/cat/set' },
+  { img: bannerImg('2705b64b-3608-4b1b-bd69-adeb50ff7151'), b: 'heroB1', ti: 'heroT1', s: 'heroS1', to: '/' },
+  { img: bannerImg('0c72e513-3fb1-43e1-9577-f89b156d45eb'), b: 'heroB2', ti: 'heroT2', s: 'heroS2', to: '/' },
+  { img: bannerImg('4f6ef42a-e6ed-424d-80d2-8ae96078d201'), b: 'heroB3', ti: 'heroT3', s: 'heroS3', to: '/cat/hit' },
+  { img: bannerImg('4dd85d27-a179-4483-816e-99ddede741e8'), b: 'heroB4', ti: 'heroT4', s: 'heroS4', to: '/cat/set' },
 ]
 
 /* ---------- markazda almashib turadigan cheksiz karusel ---------- */
@@ -931,10 +935,10 @@ export const ProductCard = React.memo(function ProductCard({ p, i = 0 }: { p: Pr
         <div className="text-[15px] font-bold leading-snug text-[var(--ink)] line-clamp-2">{pName(p, lang)}</div>
         <div className="mt-1 flex items-baseline gap-1.5">
           <span className={`text-[16px] font-extrabold tracking-tight whitespace-nowrap ${sale ? 'text-[var(--promo-deep)]' : 'text-[var(--ink)]'}`}>{fmt(p.price)}</span>
-          <span className="text-[11px] font-bold text-[var(--mut2)]">UZS</span>
+          <span className="text-[11px] font-bold text-[var(--mut2s)]">UZS</span>
           {sale && (
             <>
-              <span className="text-[12px] font-bold text-[var(--mut2)] line-through whitespace-nowrap">{fmt(p.old_price)}</span>
+              <span className="text-[12px] font-bold text-[var(--mut2s)] line-through whitespace-nowrap">{fmt(p.old_price)}</span>
               <span className="text-[10.5px] font-extrabold px-1.5 py-0.5 rounded-md bg-[var(--promo)] text-[var(--promo-ink)] leading-none">−{salePct}%</span>
             </>
           )}

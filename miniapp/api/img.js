@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { getPool } from './_db.js';
 import { cors } from './_verify.js';
 import { ensureThumb } from './_thumbs.js';
@@ -36,6 +37,23 @@ export default async function handler(req, res) {
   const id = String(req.query.id || '').slice(0, 60);
   const isUp = /^up_[a-z0-9-]+$/i.test(id);
   const isThumb = /^t_[a-f0-9]{20}$/.test(id);
+  // Banner thumbnail: ?b=<cdn url>. Faqat cdn.delever.uz domeni (ochiq proksi
+  // bo'lib qolmasin), 960px webp qilib bazada keshlaymiz (menu_imgs, b_ prefiksi).
+  const bUrl = String(req.query.b || '');
+  if (bUrl) {
+    let u; try { u = new URL(bUrl) } catch { return res.status(400).json({ ok: false }) }
+    if (u.host !== 'cdn.delever.uz') return res.status(400).json({ ok: false });
+    const bKey = 'b_' + crypto.createHash('sha1').update(bUrl).digest('hex').slice(0, 20);
+    const poolB = getPool();
+    const cached = await poolB.query('SELECT mime, data FROM menu_imgs WHERE id=$1', [bKey]).catch(() => ({ rowCount: 0 }));
+    if (cached.rowCount) return serve(res, cached.rows[0]);
+    try {
+      return serve(res, await ensureThumb(poolB, bKey, bUrl, { width: 960 }));
+    } catch (e) {
+      console.error('banner thumb error', e && e.message);
+      return res.redirect(302, bUrl); // Kichraytirish imkonsiz bo'lsa originalga
+    }
+  }
   if (!isUp && !isThumb) return res.status(400).json({ ok: false });
   try {
     if (isUp) {
