@@ -199,9 +199,15 @@ async function handleCustomer(req, res, type) {
         return res.status(200).json({ ok: true, verified: true, customer: { phone } });
       }
     } catch (ke) { /* DB xatosi — oddiy OTP oqimiga o'tamiz */ }
-    // Spimga qarshi: har bir yo'nalish o'z chegarasi bilan
-    if (!(await rateLimit(req, `otp-req:${phone}`, 5, 3600e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 3600 });
-    if (!(await rateLimit(req, `otp-req-ip:${ipOf(req)}`, 10, 3600e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 3600 });
+    /* Spimga qarshi: har bir yo'nalish o'z chegarasi bilan. Hujumchi brauzerda
+       raqamni almashtirib SMS yig'ishi mumkinligi uchun IP limiti birinchi
+       tekshiriladi va soatlik (6) + kunlik (20) ikkala oynada hisoblanadi;
+       bir xil raqamga esa soatiga 3 va sutkada 6 SMS. Shu tartibda IP bloki
+       raqamning oqilona limitini yemaydi. */
+    if (!(await rateLimit(req, `otp-req-ip:${ipOf(req)}`, 6, 3600e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 3600 });
+    if (!(await rateLimit(req, `otp-req-ip-day:${ipOf(req)}`, 20, 86400e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 86400 });
+    if (!(await rateLimit(req, `otp-req:${phone}`, 3, 3600e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 3600 });
+    if (!(await rateLimit(req, `otp-req-day:${phone}`, 6, 86400e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 86400 });
     const p = getPool();
     try {
       const prev = await p.query('SELECT requested_at FROM otp_codes WHERE phone = $1', [phone]);

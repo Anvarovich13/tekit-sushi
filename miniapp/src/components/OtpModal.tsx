@@ -43,7 +43,7 @@ export default function OtpModal({ open, onClose, phoneD, name, onVerified }: {
         if (j.verified && j.customer) { setBusy(false); setCust(j.customer); onVerified(j.customer); return }
         setWait(j.wait || 60)
         if (j.dev_code) setDev(j.dev_code)
-      } catch { if (!dead) setErr(t.otpFail) }
+      } catch (e: any) { if (!dead) setErr(e?.code === 'too_many' ? t.otpTooMany : t.otpFail) }
     })()
     return () => { dead = true }
   }, [open, phoneD])

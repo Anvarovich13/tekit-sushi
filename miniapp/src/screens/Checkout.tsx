@@ -27,6 +27,11 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
   const [addr, setAddr] = React.useState(last?.addr || user?.addr || '')
   const [pay, setPay] = React.useState<'cash' | 'online'>('cash')
   const [note, setNote] = React.useState('')
+  /* "Boshqa odamga yuborish": buyurtma boshqa odam nomiga bo'lsa, olib
+     boruvchining ismi va raqami kiritiladi va o'sha raqamga SMS ketadi. */
+  const [sendOther, setSendOther] = React.useState(false)
+  const [otherName, setOtherName] = React.useState('')
+  const [otherPhoneD, setOtherPhoneD] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const [err, setErr] = React.useState('')
   const [done, setDone] = React.useState<{ oid: number; payWarn?: boolean; payUrl?: string } | null>(null)
@@ -194,6 +199,7 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
 
   const pickOk = !!(pickup && pickup.branch && (pickup.asap || (pickup.date && pickup.time)))
   const valid = name.trim().length > 1 && okPh(phoneD) && !!mode && !outside && (mode === 'pickup' ? pickOk : addr.trim().length > 4)
+    && (!sendOther || (otherName.trim().length > 1 && okPh(otherPhoneD)))
 
   /* Telefon bu yerda ERKIN tahrirlanadi va qayta tekshirilmaydi: mijoz
      o'z raqamini bir marta onboarding'da tasdiqlaydi, buyurtmani esa boshqa
@@ -215,6 +221,9 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
         method: 'POST', headers: { 'Content-Type': 'application/json', ...(tgInitData() ? { 'X-Init-Data': tgInitData() as string } : {}) },
         body: JSON.stringify({
           name, phone: '+998' + phone9(phoneD), mode,
+          send_other: sendOther,
+          other_name: sendOther && otherName.trim() ? otherName.trim() : null,
+          other_phone: sendOther && okPh(otherPhoneD) ? '+998' + phone9(otherPhoneD) : null,
           delivery_type: mode,
           address: mode === 'delivery' ? addr : null,
           lat: mode === 'delivery' ? (user?.lat ?? null) : null,
@@ -314,6 +323,22 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
                     value={fmtNat(phone9(phoneD))} onChange={e => { let r = e.target.value.replace(/\D/g, ''); if (r.startsWith('998')) r = r.slice(3); setPhoneD(r.slice(0, 9)) }} placeholder="90 123 45 67" />
                 </div>
               </div>
+              <button type="button" onClick={() => { setSendOther(!sendOther); haptic('light') }}
+                className={`mt-2 w-full py-2.5 rounded-xl text-[13.5px] font-bold border transition-all ${sendOther ? 'bg-navy text-white border-navy' : 'bg-[var(--panel)] text-[var(--ink)] border-navy-line'}`}>
+                {t.sendOther}
+              </button>
+              {sendOther && (
+                <div className="flex flex-wrap gap-2 mt-2">
+                  <input className={input + ' flex-1 min-w-[168px]'} value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder={t.otherNamePh} />
+                  <div className={input + ' flex-1 min-w-[168px] flex items-center gap-2'}>
+                    <span className="text-[14.5px] font-extrabold text-[var(--acc)] shrink-0">+998</span>
+                    <span className="w-px h-5 bg-[var(--line2)] shrink-0" aria-hidden="true" />
+                    <input className="flex-1 min-w-0 bg-transparent outline-none text-[14px] font-medium" type="tel" inputMode="numeric"
+                      value={fmtNat(phone9(otherPhoneD))} onChange={(e) => { let r = e.target.value.replace(/\D/g, ''); if (r.startsWith('998')) r = r.slice(3); setOtherPhoneD(r.slice(0, 9)) }} placeholder="90 123 45 67" />
+                  </div>
+                  <div className="w-full text-[11.5px] font-bold text-[var(--mut2)]">{t.otherHint}</div>
+                </div>
+              )}
             </Line>
 
             <Line label={t.howGet}>
@@ -412,7 +437,16 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
                 </button>
               </div>
               {pay === 'online' && (
-                <div className="mt-2.5 bg-navy-soft rounded-xl px-3 py-2.5 text-[13px] font-semibold text-[var(--acc)] leading-snug">{t.payOnlineHint}</div>
+                /* Onlayn to'lov tanlanganda: sarlavha va tushuntirish — mijoz
+                   nimadan xabardor bo'lishini aniq biladi (kartani tanlash,
+                   SMS tasdiqlash, to'lovdan keyin oshxonaga tushadi). */
+                <div className="mt-2.5 bg-navy-soft rounded-xl px-3.5 py-3 flex items-start gap-2.5">
+                  <span className="mt-0.5 shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-full bg-white/70 text-[var(--acc)]"><IcCard s={15} /></span>
+                  <div>
+                    <div className="text-[13.5px] font-extrabold text-[var(--acc)]">{t.payOnlineTitle}</div>
+                    <div className="text-[12.5px] font-medium text-[var(--mut2)] leading-snug mt-0.5">{t.payOnlineHint}</div>
+                  </div>
+                </div>
               )}
               {pay === 'cash' && mode === 'delivery' && (
                 <div className="mt-2.5">

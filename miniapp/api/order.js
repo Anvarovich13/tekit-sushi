@@ -1,4 +1,4 @@
-import { getPool } from './_db.js';import { cors, rateLimit, tgUserFrom } from './_verify.js';
+import { getPool } from './_db.js';import { cors, rateLimit, rateLimitKey, tgUserFrom } from './_verify.js';
 import { readCust } from './_customer.js';
 import { ensureCoinsSchema, spendOrderCoins, coinsBalance, resolveCoinAccount, coinCfg } from './_coins.js';
 import { createDelivery, quoteDelivery, scheduleDelivery, cityOf, TASHKENT_RE, addrNoteFrom } from './_delivery.js';
@@ -6,6 +6,7 @@ import { effPrice } from './menu.js';
 import { createIikoOrder } from './_iiko.js';
 import { createPayment } from './_payment.js';
 import { notifyUser } from './_notify.js';
+import { sendSms } from './_sms.js';
 import { BRANCHES, BRANCH_IDS, pickupCfgFrom, readSettings, tkNow } from './_fulfillment.js';
 
 
@@ -48,6 +49,8 @@ function ensureSchema() {
        ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_url text;
        ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_data jsonb;
        ALTER TABLE orders ADD COLUMN IF NOT EXISTS addr_details jsonb;
+       ALTER TABLE orders ADD COLUMN IF NOT EXISTS other_name text;
+       ALTER TABLE orders ADD COLUMN IF NOT EXISTS other_phone text;
        ALTER TABLE orders ADD COLUMN IF NOT EXISTS iiko_order_id text;
        CREATE UNIQUE INDEX IF NOT EXISTS orders_client_ref_uidx ON orders (client_ref);`
     ).then(() => true).catch(e => { console.error('ensureSchema', e); return false; });
@@ -127,6 +130,15 @@ export default async (req, res) => {
     if (name.length < 2) return res.status(422).json({ ok: false, error: 'name_required' });
     const phone = normPhone(o.phone);
     if (!phone) return res.status(422).json({ ok: false, error: 'phone_invalid' });
+    /* "Boshqa odamga yuborish": buyurtma boshqa odam uchun bo'lsa, olib
+       boruvchining ismi va raqami ham saqlanadi va o'sha raqamga SMS ketadi.
+       Raqam xuddi mijoz raqami kabi normallashtiriladi (+998...). */
+    let otherName = null, otherPhone = null;
+    if (o.send_other) {
+      otherName = o.other_name ? String(o.other_name).trim().slice(0, 120) : null;
+      otherPhone = normPhone(o.other_phone);
+      if (!otherName || !otherPhone) return res.status(422).json({ ok: false, error: 'other_invalid' });
+    }
 
     // Idempotentlik: bir xil client_ref — bir xil buyurtma (qayta yuborish/dubl xavfsiz)
     const clientRef = String(o.client_ref || '').trim().slice(0, 64) || null;
@@ -377,8 +389,8 @@ export default async (req, res) => {
       return { id: i.id, title: String(src.title || i.id).slice(0, 120), q: i.q, price: Number(src.price) || 0, mods, mods_price: mods ? mods.reduce((a, m) => a + m.price * m.q, 0) : 0 };
     });
     const result = await pool.query(
-      `INSERT INTO orders (tg_user_id, name, phone, address, branch, delivery_type, payment, items, total, note, delivery_time, promo_code, discount, change_amount, payment_status, delivery_provider, delivery_fee, grand_total, client_ref, lat, lon, customer_id, addr_details)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
+      `INSERT INTO orders (tg_user_id, name, phone, address, branch, delivery_type, payment, items, total, note, delivery_time, promo_code, discount, change_amount, payment_status, delivery_provider, delivery_fee, grand_total, client_ref, lat, lon, customer_id, addr_details, other_name, other_phone)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
        ON CONFLICT (client_ref) DO NOTHING
        RETURNING id, created_at`,
       [
@@ -405,6 +417,8 @@ export default async (req, res) => {
         o.lon != null ? o.lon : null,
         custId,
         addrDetails ? JSON.stringify(addrDetails) : null,
+        otherName,
+        otherPhone,
       ]
     );
     let row = result.rows[0];
@@ -493,8 +507,20 @@ export default async (req, res) => {
         const payTxt = o.payment === 'cash'
           ? (changeAmount ? `Naqd pul, qaytim ${changeAmount.toLocaleString('ru-RU')} so'm` : 'Naqd pul')
           : o.payment === 'online' ? 'Onlayn toʻlov (havola yuboriladi)' : 'Kartaga oʻtkazish';
+        const otherLine = otherName && otherPhone ? `\n\nBoshqa odamga: ${otherName}, ${otherPhone}` : '';
         const coinsLine = coinsUsed > 0 ? `\nCoinlar: −${coinsUsed.toLocaleString('ru-RU')} coin\nTo'lanadigan: ${payable.toLocaleString('ru-RU')} so'm` : '';
-        void notifyUser(tgId, `<b>Buyurtma #${row.id} qabul qilindi</b>\n${lines}\n\nJami: ${grandTotal.toLocaleString('ru-RU')} so'm${deliveryFee ? `\nYetkazib berish: ${deliveryFee.toLocaleString('ru-RU')} so'm` : ''}${coinsLine}\nTo'lov: ${payTxt}\n\nTasdiqlash haqida alohida xabar beramiz. Rahmat! \u2764\uFE0F`).catch(() => {});
+        void notifyUser(tgId, `<b>Buyurtma #${row.id} qabul qilindi</b>\n${lines}\n\nJami: ${grandTotal.toLocaleString('ru-RU')} so'm${deliveryFee ? `\nYetkazib berish: ${deliveryFee.toLocaleString('ru-RU')} so'm` : ''}${coinsLine}\nTo'lov: ${payTxt}${otherLine}\n\nTasdiqlash haqida alohida xabar beramiz. Rahmat! \u2764\uFE0F`).catch(() => {});
+      }
+      /* "Boshqa odamga yuborish": o'sha raqamga bir marta SMS ketadi.
+         Pullik xabar — bir raqamga sutkada ko'pi bilan 5 marta (rcpt-sms),
+         ortiqcha SMS yuborish orqali bezovta qilishning oldini oladi. */
+      if (otherPhone) {
+        try {
+          if (await rateLimitKey(`rcpt-sms:${otherPhone}`, 5, 86400e3)) {
+            const rcptText = `Tekit Sushi: sizga buyurtma (#${row.id}) yuborildi. Summa: ${grandTotal.toLocaleString('ru-RU')} so'm.`;
+            void sendSms(otherPhone, rcptText).catch(() => {});
+          }
+        } catch (se) { console.error('recipient sms', se?.message); }
       }
     }
     // pay_status: createPayment ning holati (pending/unconfigured/error) — frontend havola
