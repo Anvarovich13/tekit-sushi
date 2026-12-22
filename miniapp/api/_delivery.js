@@ -200,6 +200,11 @@ export async function createDelivery(order) {
         comment: [`Buyurtma #${order.id}`, order.note, order.addr_note, order.status_note].filter(Boolean).join('; ').slice(0, 500),
         check_duplicate: false,
         ...clientIdParam(),
+        /* Millennium vebhuki (2026-12-22, Vladislav): order yaratishda shu belgi
+           yuborilganda TM buyurtma holatini o'z webhuki orqali
+           /api/webhook/delivery manzilimizga yubora boshlaydi.
+           attribute id 337, bool_value: true — ular bergan aniq format. */
+        attribute_values: [{ id: 337, bool_value: true }],
       };
       const r = await tmCall('create_order2', params);
       if (r.unconfigured) return { provider, status: 'unconfigured' };
