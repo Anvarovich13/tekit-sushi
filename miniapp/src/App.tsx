@@ -28,9 +28,22 @@ import { AdminShell, AdminGate } from './screens/admin/common'
 import { TabBar, ProductSheet, FloatingCart, ScrollTop, GiftProgress, useIsWide, useCartPanelOpen, setCartPanelOpen, useOrdersPanelOpen, setOrdersPanelOpen, useProfilePanelOpen, setProfilePanelOpen, IcChevL } from './components/ui'
 import Onboarding from './screens/Onboarding'
 import { useStore } from './lib/store'
+import { TGA } from './lib/tg'
 import { lockPageScroll } from './lib/scrolllock'
 import { initBackButton, useBackLayer } from './lib/backstack'
 import { LoadingScreen, OfflineBanner } from './components/status'
+
+/* Brauzerdagi yo'naltirish (2026-12-22): tekit.uz oddiy brauzerda ochilsa,
+   buyurtma/savat/profil sahifalari ishlamaydi (login va to'lov Telegram
+   kontekstiga bog'liq), shuning uchun ular bosh sahifaga qaytariladi.
+   Telegram ichida (initData bor) hech narsa o'zgarmaydi: sahifalar o'z holicha
+   ishlaydi. Yon panellar (savat va buyurtmalar drawerlari) brauzerda ham
+   o'z joyida qoladi, admin panel ham tegilmaydi. */
+function TgOnly({ children }: { children: React.ReactNode }) {
+  /* initData faqat Telegram ichida mavjud: brauzerda TGA umuman yo'q. */
+  if (TGA?.initData) return <>{children}</>
+  return <Navigate to="/" replace />
+}
 
 /* /review_telegram: doimiy Telegram sharh havolasi. VPSda server 302 beradi;
    Vercel/tekit.uzda shu SPA yo'naltirishi ishlaydi. Ochildi hisobi yoziladi. */
@@ -240,11 +253,11 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/cat/:cat" element={<Cat />} />
         <Route path="/p/:id" element={<Product />} />
-        <Route path="/cart" element={<Cart />} />
-        <Route path="/checkout" element={<Checkout />} />
-        <Route path="/orders" element={<Orders />} />
-        <Route path="/history" element={<History />} />
-        <Route path="/profile" element={<Profile />} />
+        <Route path="/cart" element={<TgOnly><Cart /></TgOnly>} />
+        <Route path="/checkout" element={<TgOnly><Checkout /></TgOnly>} />
+        <Route path="/orders" element={<TgOnly><Orders /></TgOnly>} />
+        <Route path="/history" element={<TgOnly><History /></TgOnly>} />
+        <Route path="/profile" element={<TgOnly><Profile /></TgOnly>} />
         <Route path="/admin" element={<AdminShell><AdminOrders /></AdminShell>} />
         <Route path="/admin/orders" element={<Navigate to="/admin" replace />} />
         <Route path="/admin/dashboard" element={<Navigate to="/admin/dash" replace />} />
