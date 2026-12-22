@@ -22,7 +22,7 @@ export async function pollDeliveryStates() {
      24 soat chegarasi — server uxlab qolganda eskirgan yozuvlarni chimchilamaslik
      uchun (masalan, uzoq kutgan bekor holatlari). */
   const q = await P.query(
-    `SELECT id, status, delivery_status, delivery_external_id FROM orders
+    `SELECT id, status, delivery_status, delivery_external_id, delivery_provider, delivery_data FROM orders
       WHERE delivery_provider = 'millennium'
         AND delivery_external_id IS NOT NULL AND delivery_external_id <> ''
         AND COALESCE(delivery_status,'') NOT IN ('done','cancelled')

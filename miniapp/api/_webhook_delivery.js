@@ -1,7 +1,7 @@
 import { getPool } from './_db.js';
 import { cors } from './_verify.js';
-import { checkDeliveryWebhookSecret } from './_delivery.js';
-import { notifyUser } from './_notify.js';
+import { checkDeliveryWebhookSecret, createDelivery } from './_delivery.js';
+import { notifyUser, notifyAdmin } from './_notify.js';
 import { onOrderDone, onOrderCancelled, earnOrderCoins } from './_coins.js';
 
 // Millennium (Taxi-Master) holat webhooki.
@@ -54,9 +54,20 @@ export function mapMillenniumState(kind, stateId) {
    Mijozga Telegram xabari: admin panel o'tkazmalaridagi kabi matn.
    'done' xabari onOrderDone ichida yuboriladi (yetkazildi + coin + baholash
    so'rovi bitta xabarda), shuning uchun bu yerda yana yubormaymiz. */
+/* Faol holatlar: taksi faqat shu bosqichlarda qayta chaqiriladi. */
+const ACTIV = ['confirmed', 'cooking', 'delivering'];
+
 export async function applyMillenniumState(pool, row, mapped, payload) {
   if (TERMINAL.includes(row.status) && mapped.order !== row.status) return { ok: true, already: true };
   if (TERMINAL.includes(String(row.delivery_status || '')) && !TERMINAL.includes(mapped.delivery)) return { ok: true, already: true };
+
+  /* Taksi 'aborted' (Millennium o'zi bekor qildi): oshxona buyurtmasi o'zi bekor
+     qilinmaydi — avval YANGI taksi chaqiriladi (MILLENNIUM_MAX_REORDERS martagacha,
+     default 3). Faqat chaqirish ham ishlamasa yoki limit tugasa buyurtma bekor
+     qilinadi, mijozga va adminga xabar ketadi (reorderAbortedTaxi ichida). */
+  if (mapped.order === 'cancelled' && ACTIV.includes(String(row.status || ''))) {
+    return reorderAbortedTaxi(pool, row, payload);
+  }
   await pool.query(
     `UPDATE orders SET delivery_status = $2, status = COALESCE($3, status),
             status_at = now(), delivery_data = $4::jsonb
@@ -76,6 +87,70 @@ export async function applyMillenniumState(pool, row, mapped, payload) {
     if (mapped.order === 'cancelled') void onOrderCancelled(pool, row.id).catch((ce) => console.error('order lifecycle', ce?.message));
   } catch {}
   return { ok: true, delivery: mapped.delivery, order: mapped.order };
+}
+
+
+/* Taksi aborted bo'lgach: yangi taksi chaqirish yoki (ishlamasa) buyurtmani bekor qilish.
+   Racemizlash: 'cancelled' holati SHARTLI UPDATE bilan "egallanadi" (delivery_status
+   hozirgi qiymatida bo'lsa yoziladi) — webhook va poller bir vaqtda kelsa, faqat
+   bittasi qayta chaqiradi, ikkinchisi rowCount=0 oladi va jim qaytadi. */
+async function reorderAbortedTaxi(pool, row, payload) {
+  const prevData = (row.delivery_data && typeof row.delivery_data === 'object') ? row.delivery_data : {};
+  const n = Number(prevData.reorders || 0);
+  const max = Math.max(1, Number(process.env.MILLENNIUM_MAX_REORDERS || 3));
+  const abortStamp = { last_abort: new Date().toISOString(), last_abort_state: payload || null };
+
+  const giveUp = async (reason) => {
+    /* Qayta chaqirib bo'lmadi: oshxona buyurtmasini ham bekor qilamiz (eski xulq),
+       mijozga va adminga xabar. Coinlar onOrderCancelled bilan bir martalik qaytariladi. */
+    await pool.query(
+      `UPDATE orders SET status = 'cancelled', status_at = now()
+        WHERE id = $1 AND status IN ('confirmed','cooking','delivering')`,
+      [row.id]);
+    try {
+      const u = (await pool.query('SELECT tg_user_id FROM orders WHERE id = $1', [row.id])).rows[0];
+      if (u?.tg_user_id) void notifyUser(u.tg_user_id, `Buyurtma #${row.id} bekor qilindi.`).catch(() => {});
+    } catch (ne) { console.error('delivery notify', ne?.message); }
+    try { void onOrderCancelled(pool, row.id).catch((ce) => console.error('order lifecycle', ce?.message)); } catch {}
+    void notifyAdmin(`\u{1F6AB} Buyurtma #${row.id}: taksi aborted, qayta chaqirib bo'lmadi (${reason}) — buyurtma bekor qilindi.`).catch(() => {});
+    return { ok: true, cancelled: true, reason };
+  };
+
+  const claim = await pool.query(
+    `UPDATE orders SET delivery_status = 'cancelled', delivery_data = $2::jsonb, status_at = now()
+      WHERE id = $1 AND delivery_status IS NOT DISTINCT FROM $3
+        AND status IN ('confirmed','cooking','delivering') RETURNING id`,
+    [row.id, JSON.stringify({ ...prevData, ...abortStamp }), String(row.delivery_status ?? null)]);
+  if (!claim.rowCount) return { ok: true, already: true };
+
+  const provider = String(row.delivery_provider || process.env.DELIVERY_PROVIDER || '').toLowerCase();
+  if (provider !== 'millennium') return giveUp('provider');
+  if (n >= max) return giveUp('limit');
+
+  try {
+    /* createDelivery uchun to'liq qator kerak (telefon, manzil, izohlar). */
+    const full = (await pool.query(
+      'SELECT id, phone, address, note, addr_note, status_note, tg_user_id FROM orders WHERE id = $1',
+      [row.id])).rows[0];
+    if (!full) return giveUp('no-row');
+    const r = await createDelivery(full);
+    if (r && r.status === 'dispatched' && r.external_id) {
+      await pool.query(
+        `UPDATE orders SET delivery_external_id = $2, delivery_status = 'new', delivery_data = $3::jsonb, status_at = now()
+          WHERE id = $1`,
+        [row.id, r.external_id, JSON.stringify({ ...prevData, ...abortStamp, reorders: n + 1, new_taxi_id: r.external_id })]);
+      /* Mijoz: bekor qilindi xabari o'rniga "kuryer almashdi" degan yengil xabar ketadi. */
+      if (full.tg_user_id) void notifyUser(full.tg_user_id,
+        `<b>Buyurtma #${row.id}</b>: kuryer almashdi \u{1F697}\nYangi taksi chaqirildi, kuryer tez orada yo'lda bo'ladi.`).catch(() => {});
+      void notifyAdmin(`\u{1F697} Buyurtma #${row.id}: taksi aborted — yangi taksi chaqirildi (Millennium #${r.external_id}), ${n + 1}/${max} urinish.`).catch(() => {});
+      return { ok: true, reordered: true, external_id: r.external_id, attempt: n + 1 };
+    }
+    /* TM javobi dispatched bo'lmadi (error/unconfigured) — bekor yo'liga o'tamiz. */
+    return giveUp('tm-' + (r && r.status ? r.status : 'error'));
+  } catch (e) {
+    console.error('delivery reorder', row.id, e?.message);
+    return giveUp('error');
+  }
 }
 
 
@@ -102,7 +177,7 @@ export const deliveryHandler = async (req, res) => {
     if (!P) return res.status(503).json({ ok: false, error: "DB yo'q" });
     // order_id bizning id ham, Millennium ID si ham bo'lishi mumkin — ikkalasi bilan qidiriladi
     const q = await P.query(
-      `SELECT id, status, delivery_status FROM orders WHERE id::text = $1 OR delivery_external_id = $1 LIMIT 1`,
+      `SELECT id, status, delivery_status, delivery_provider, delivery_data FROM orders WHERE id::text = $1 OR delivery_external_id = $1 LIMIT 1`,
       [extId]);
     if (!q.rows.length) return res.status(404).json({ ok: false, error: 'Buyurtma topilmadi' });
     const row = q.rows[0];
