@@ -62,17 +62,17 @@ function Body() {
   return (
     <div className="pb-28">
       <AdminTopBar title={t.aTabDel} />
-      <div className="px-4 mt-4 lg:max-w-[1100px]">
+      <div className="px-4 mt-4 adm:max-w-[1100px]">
         <div className="bg-navy-soft rounded-[20px] px-4 py-3 text-[13px] font-semibold text-[var(--mut2)] leading-snug">
           {t.aDelHint.replace('{n}', String(notifyMin)).replace('{r}', String(reorderMin))}
         </div>
       </div>
       {msg ? (
-        <div className="px-4 mt-2.5 lg:max-w-[860px]">
+        <div className="px-4 mt-2.5 adm:max-w-[860px]">
           <div className="bg-navy-soft rounded-[16px] px-4 py-2.5 text-[13px] font-bold">{msg}</div>
         </div>
       ) : null}
-      <div className="px-4 mt-3 space-y-2.5 lg:max-w-[860px]">
+      <div className="px-4 mt-3 space-y-2.5 adm:max-w-[860px]">
         {!a.ready || data === null ? [0, 1].map(i => (
           <div key={i} className="h-[120px] rounded-[18px] bg-[var(--panel)] border border-navy-line animate-pulse" />
         )) : err ? (

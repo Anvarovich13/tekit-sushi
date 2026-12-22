@@ -3,6 +3,10 @@ export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
+      /* lg = mijoz ilovasining desktop ko'rinishi: 768px dan. Windows'da ekran
+         masshtabi 125-150% bo'lsa Telegram oynasi 1024px dan tor chiqadi va
+         cho'zilgan mobil ko'rinish ochilardi. adm = admin panel, avvalgidek 1024px. */
+      screens: { lg: "768px", adm: "1024px" },
       colors: {
         navy: { DEFAULT: "var(--brand-blue)", deep: "var(--bg)", ink: "var(--ink)", soft: "var(--soft)", line: "var(--line)" },
         paper: "var(--bg)",

@@ -63,7 +63,7 @@ function Body() {
   const repeat = all.filter(c => c.n > 1).length
 
   return (
-    <div className="pb-28 lg:pb-10">
+    <div className="pb-28 adm:pb-10">
       <AdminTopBar title={t.aCustTitle} />
       <div className="px-4 mt-3">
         <div className="text-[12px] font-medium text-[var(--mut)] leading-snug">{t.aCustHint}</div>

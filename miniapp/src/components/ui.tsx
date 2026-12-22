@@ -1165,9 +1165,9 @@ export function useIsWide() {
 
 /* ---------- desktop aniqlash (modal uchun lg+) ---------- */
 function useIsDesktop() {
-  const [d, setD] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width:1024px)').matches)
+  const [d, setD] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width:768px)').matches)
   useEffect(() => {
-    const m = window.matchMedia('(min-width:1024px)')
+    const m = window.matchMedia('(min-width:768px)')
     const f = () => setD(m.matches)
     m.addEventListener ? m.addEventListener('change', f) : m.addListener(f)
     return () => { m.removeEventListener ? m.removeEventListener('change', f) : m.removeListener(f) }
@@ -1365,11 +1365,12 @@ export function ProductSheet() {
   const { sheetP, closeP } = useStore()
   const isDesktop = useIsDesktop()
   if (!sheetP) return null
-  if (isDesktop) return <DesktopProduct p={sheetP} onClose={closeP} />
+  /* Telegram Desktop oynasi tor bo'lsa ham (sichqoncha) — ixcham desktop oynasi */
+  if (isDesktop || isTelegramDesktop()) return <DesktopProduct p={sheetP} onClose={closeP} />
   return <ProductSheetMobile p={sheetP} onClose={closeP} />
 }
 
-/* ---------- desktop mahsulot moduli (>=1024px): bitta ustun — rasm, nom,
+/* ---------- desktop mahsulot moduli (>=768px va Telegram Desktop): bitta ustun — rasm, nom,
    KBJU, tavsif ("Batafsil" bilan). Souslar va tavsiyalar modalda KO'RINMAYDI
    (SaucePicker / RecoRow komponentlari saqlanadi — savat sahifasi uchun).
    Tashqi o'lchamlar barqaror: balandlik kontentga emas, ko'rish oynasiga
@@ -1411,15 +1412,15 @@ function DesktopProduct({ p, onClose }: { p: Product; onClose: () => void }) {
       <div className={`absolute inset-0 bg-black/55 transition-opacity duration-300 ${enter ? 'opacity-100' : 'opacity-0'}`} onClick={onClose} />
       <div className="tk-prodwrap absolute inset-0 grid place-items-center p-6 pointer-events-none">
         <div ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={pName(p, m.lang)}
-          className={`tk-proddlg pointer-events-auto relative w-[min(420px,94vw)] h-[min(86vh,680px)] flex flex-col outline-none rounded-[26px] bg-[var(--sheet)] shadow-[0_40px_120px_rgba(4,10,40,.55)] overflow-hidden transition-[opacity,transform] duration-300 ${enter ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-[0.96] translate-y-2'}`}>
+          className={`tk-proddlg pointer-events-auto relative w-[min(420px,100%)] h-[min(86vh,680px)] max-h-full flex flex-col outline-none rounded-[26px] bg-[var(--sheet)] shadow-[0_40px_120px_rgba(4,10,40,.55)] overflow-hidden transition-[opacity,transform] duration-300 ${enter ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-[0.96] translate-y-2'}`}>
           <button onClick={onClose} aria-label={m.t.closeBtn}
-            className="absolute top-4 right-4 z-10 w-9 h-9 rounded-full bg-[var(--panel)] border border-[var(--line2)] grid place-items-center text-[var(--mut2)] hover:text-[var(--ink)] hover:bg-navy-soft active:scale-90 transition-all cursor-pointer">
+            className="tk-prodx absolute top-4 right-4 z-10 w-9 h-9 rounded-full bg-[var(--panel)] border border-[var(--line2)] grid place-items-center text-[var(--mut2)] hover:text-[var(--ink)] hover:bg-navy-soft active:scale-90 transition-all cursor-pointer">
             <IcX s={16} />
           </button>
           {/* yagona skroll hudud: rasm → nom → KBJU → tavsif */}
           <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar overscroll-contain">
             <div className="w-full max-w-[420px] mx-auto px-6 pt-7 pb-6">
-              <div className="relative aspect-square rounded-[18px] overflow-hidden bg-navy-soft shrink-0">
+              <div className="relative aspect-square w-full max-w-[max(220px,40vh)] mx-auto rounded-[18px] overflow-hidden bg-navy-soft shrink-0">
                 <ProductImage src={pImg(p)} alt={pName(p, m.lang)} />
                 {m.sale && (
                   <span className="absolute top-3 left-3 bg-[var(--promo)] text-[var(--promo-ink)] text-[12px] font-extrabold tracking-wide px-2.5 py-1.5 rounded-[9px]">
@@ -1466,7 +1467,7 @@ function ImgOrPlate({ src, alt }: { src: string; alt: string }) {
   )
 }
 
-/* ---------- mobil mahsulot modali (<1024px): to'liq balandlikdagi varaq.
+/* ---------- mobil mahsulot modali (<768px): to'liq balandlikdagi varaq.
    Tarkibi qisqartirildi — faqat: rasm (badge bilan) → nom → KBJU → tavsif
    ("Batafsil"/"Yopish"). Souslar va tavsiyalar modalda KO'RINMAYDI
    (SaucePicker / RecoRow komponentlari saqlanadi, savat sahifasi uchun

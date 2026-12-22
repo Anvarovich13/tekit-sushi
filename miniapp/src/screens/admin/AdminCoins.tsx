@@ -63,7 +63,7 @@ function Body() {
   return (
     <div className="pb-28">
       <AdminTopBar title={t.aTabCoins} />
-      <div className="px-4 mt-4 lg:max-w-[1100px]">
+      <div className="px-4 mt-4 adm:max-w-[1100px]">
         <div className="bg-navy-soft rounded-[20px] px-4 py-3 text-[13px] font-semibold text-[var(--mut2)] leading-snug">{t.aCoinsHint}</div>
         {stats && (
           <div className="grid grid-cols-3 gap-2.5 mt-2.5">
@@ -86,10 +86,10 @@ function Body() {
           </div>
         </div>
       </div>
-      <div className="px-4 mt-3 lg:max-w-[1100px]">
+      <div className="px-4 mt-3 adm:max-w-[1100px]">
         <input value={q} onChange={e => setQ(e.target.value)} placeholder={t.search} className={`${inputCls} mb-2.5`} />
       </div>
-      <div className="px-4 mt-2 lg:max-w-[1100px] space-y-2">
+      <div className="px-4 mt-2 adm:max-w-[1100px] space-y-2">
         <div className="text-[13px] font-extrabold text-[var(--mut2)] uppercase tracking-wide">{t.aCoinsUsers}</div>
         {users === null ? [0, 1, 2].map(i => <div key={i} className="h-[58px] rounded-[18px] bg-[var(--panel)] border border-navy-line animate-pulse" />) :
           shownUsers.length === 0 ? (
@@ -105,7 +105,7 @@ function Body() {
           ))}
       </div>
       {txs.length > 0 && (
-        <div className="px-4 mt-4 lg:max-w-[1100px] space-y-2">
+        <div className="px-4 mt-4 adm:max-w-[1100px] space-y-2">
           <div className="text-[13px] font-extrabold text-[var(--mut2)] uppercase tracking-wide">{t.aCoinsTx}</div>
           {txs.map(x => (
             <div key={x.id} className="bg-[var(--panel)] border border-navy-line rounded-[16px] px-4 py-2.5 flex items-center justify-between gap-3">

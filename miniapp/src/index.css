@@ -475,7 +475,7 @@ html[data-theme='dark'] .a-bad-text { color: #f87171; }
 
 /* Desktop (lg+): pastdan chiqadigan Sheet o'ng tomondagi yon panel ko'rinishida
    ochiladi — keng ekranlardagi savat/buyurtmalar/profil panellari bilan bir xil til. */
-@media (min-width: 1024px) {
+@media (min-width: 768px) {
   .tk-sheet-lg {
     left: 50%; top: 50%; right: auto; bottom: auto;
     width: 520px; max-width: 94vw; max-height: 90dvh;
@@ -492,10 +492,14 @@ html[data-theme='dark'] .a-bad-text { color: #f87171; }
   }
 }
 
+/* Tor Telegram Desktop oynasida mahsulot kartochkasi Telegram tugmalari ostidan boshlanadi */
+.tk-prodwrap { padding-top: calc(24px + var(--sat)); }
+
 /* Desktop (lg+): mahsulot oynasi ham o'ng yon panel ko'rinishida */
-@media (min-width: 1024px) {
+@media (min-width: 768px) {
   .tk-prodwrap { place-items: stretch end; padding: 0; }
-  .tk-proddlg { width: 460px; max-width: 94vw; height: 100%; border-radius: 26px 0 0 26px; box-shadow: -24px 0 60px -30px rgba(0,0,0,.6); }
+  .tk-prodx { top: calc(16px + var(--sat)); }
+  .tk-proddlg { width: 460px; max-width: 94vw; height: 100%; padding-top: var(--sat); border-radius: 26px 0 0 26px; box-shadow: -24px 0 60px -30px rgba(0,0,0,.6); }
 }
 
 /* Onboarding "Raqam to'g'rimi?" oynasidagi raqam: kunduz brend ko'k, tunda panel

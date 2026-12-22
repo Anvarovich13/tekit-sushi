@@ -38,7 +38,7 @@ function Body() {
   return (
     <div className="pb-28">
       <AdminTopBar title={t.aTabF} />
-      <div className="px-4 mt-4 lg:max-w-[1100px]">
+      <div className="px-4 mt-4 adm:max-w-[1100px]">
         <div className="bg-navy-soft rounded-[20px] px-4 py-3 text-[13px] font-semibold text-[var(--mut2)] leading-snug">{t.aFbHint}</div>
         {statRows.length > 0 && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-2.5">
@@ -51,7 +51,7 @@ function Body() {
           </div>
         )}
       </div>
-      <div className="px-4 mt-3 space-y-2.5 lg:max-w-[860px]">
+      <div className="px-4 mt-3 space-y-2.5 adm:max-w-[860px]">
         {!a.ready || rows === null ? [0, 1, 2].map(i => <div key={i} className="h-[86px] rounded-[18px] bg-[var(--panel)] border border-navy-line animate-pulse" />) :
           err ? (
             <div className="mt-6 text-center text-[14px] font-semibold text-[var(--mut)]">{t.orderFail}</div>

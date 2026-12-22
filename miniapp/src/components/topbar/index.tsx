@@ -34,9 +34,9 @@ function hiName(t: any, user: { name?: string } | null) {
    chiqib "aralash" ko'rinish berardi. Endi tor oynada yaxlit mobil UI,
    keng/to'liq ekran oynada yaxlit desktop UI (fullscreen tg.ts'da so'raladi). */
 function useWide() {
-  const [w, setW] = React.useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width:1024px)').matches)
+  const [w, setW] = React.useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width:768px)').matches)
   React.useEffect(() => {
-    const m = window.matchMedia('(min-width:1024px)')
+    const m = window.matchMedia('(min-width:768px)')
     const f = () => setW(m.matches)
     f()
     m.addEventListener ? m.addEventListener('change', f) : m.addListener(f)

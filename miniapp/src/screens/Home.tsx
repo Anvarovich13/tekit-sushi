@@ -198,9 +198,9 @@ function useCatalogTracking(ids: string[], paused: boolean) {
    (tor oynada desktop header + mobil navbar birga chiqib buzilgan korinish
    berardi). To'liq ekran tg.ts tomonidan so'raladi: keng oynada desktop UI. */
 function useWideScreen() {
-  const [wide, setWide] = React.useState(() => window.matchMedia('(min-width: 1024px)').matches)
+  const [wide, setWide] = React.useState(() => window.matchMedia('(min-width: 768px)').matches)
   React.useEffect(() => {
-    const mq = window.matchMedia('(min-width: 1024px)')
+    const mq = window.matchMedia('(min-width: 768px)')
     const fn = (e: MediaQueryListEvent) => setWide(e.matches)
     mq.addEventListener('change', fn)
     return () => mq.removeEventListener('change', fn)

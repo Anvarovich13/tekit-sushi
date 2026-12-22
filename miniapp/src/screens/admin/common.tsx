@@ -317,11 +317,11 @@ export function Modal({ open, onClose, title, children }: { open: boolean; onClo
   return createPortal(
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-black/45 backdrop-blur-[2px]" onClick={onClose} />
-      <div className="absolute inset-0 flex items-end lg:items-center lg:justify-center pointer-events-none px-0 lg:px-4">
+      <div className="absolute inset-0 flex items-end adm:items-center adm:justify-center pointer-events-none px-0 adm:px-4">
         <div
-          className="anim-sheet pointer-events-auto w-full lg:w-[440px] bg-paper rounded-t-[26px] lg:rounded-[26px] px-5 pt-3 shadow-[0_-18px_40px_-20px_rgba(15,30,154,.35)] lg:shadow-[0_24px_60px_rgba(15,30,154,.28)]"
+          className="anim-sheet pointer-events-auto w-full adm:w-[440px] bg-paper rounded-t-[26px] adm:rounded-[26px] px-5 pt-3 shadow-[0_-18px_40px_-20px_rgba(15,30,154,.35)] adm:shadow-[0_24px_60px_rgba(15,30,154,.28)]"
           style={{ paddingBottom: 'calc(20px + var(--sab))' }}>
-          <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--line2)] lg:hidden" />
+          <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--line2)] adm:hidden" />
           <div className="text-[17px] font-extrabold">{title}</div>
           <div className="mt-3">{children}</div>
         </div>
@@ -367,7 +367,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <AdminGate tabs>
       <AdminSidebar />
-      <div className="tk-admin lg:pl-[248px]" style={{ paddingTop: 'var(--sat, 0px)' }}>{children}</div>
+      <div className="tk-admin adm:pl-[248px]" style={{ paddingTop: 'var(--sat, 0px)' }}>{children}</div>
     </AdminGate>
   )
 }
@@ -393,7 +393,7 @@ function AdminSidebar() {
   ]
   const on = (to: string) => to === '/admin' ? loc.pathname === '/admin' || loc.pathname === '/admin/orders' : loc.pathname.startsWith(to)
   return (
-    <aside className="hidden lg:flex fixed left-0 top-0 bottom-0 w-[248px] z-40 bg-[var(--panel)] border-r border-navy-line flex-col">
+    <aside className="hidden adm:flex fixed left-0 top-0 bottom-0 w-[248px] z-40 bg-[var(--panel)] border-r border-navy-line flex-col">
       <div className="px-5 pt-5 pb-6 flex items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           <img src="/logo.png" className="w-10 h-10 rounded-xl bg-navy-soft" alt="" />
@@ -445,7 +445,7 @@ function AdminTabBar() {
   const onIdx = tabs.findIndex(tb => on(tb.to))
   /* Mijoz taraf Navbar bilan bir xil dizayn (faol tab: ikonka + matn pillasi) */
   return (
-    <nav className="tk-tabbar lg:hidden" aria-label="admin">
+    <nav className="tk-tabbar adm:hidden" aria-label="admin">
       <div className={`tk-tab-pill tk-tab-pill-${tabs.length}`}>
         <span className="tk-tab-ind" aria-hidden="true"
           style={{ transform: `translateX(${Math.max(onIdx, 0) * 100}%)`, opacity: onIdx < 0 ? 0 : 1 }} />

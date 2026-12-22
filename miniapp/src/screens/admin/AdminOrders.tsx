@@ -132,7 +132,7 @@ function Body() {
   const detail = (o: O) => {
     const items = parseItems(o.items)
     return (
-      <div className="grid lg:grid-cols-2 gap-5">
+      <div className="grid adm:grid-cols-2 gap-5">
         <div className="space-y-1.5">
           {items.map((it: any, i: number) => (
             <div key={i} className="flex items-center gap-2 text-[12.5px]">
@@ -198,7 +198,7 @@ function Body() {
   )
 
   return (
-    <div className="pb-28 lg:pb-10">
+    <div className="pb-28 adm:pb-10">
       <AdminTopBar title={t.aTabO} right={
         <button onClick={toggleMute} aria-label={muted ? t.aSoundOn : t.aSoundOff} title={muted ? t.aSoundOn : t.aSoundOff}
           className={`press w-9 h-9 rounded-xl grid place-items-center border transition-colors ${muted ? 'bg-[var(--panel)] border-navy-line text-[var(--ink3)]' : 'bg-[var(--btn)] text-[var(--btn-ink)] border-[var(--btn)] shadow-[0_6px_14px_-6px_rgba(15,30,154,.5)]'}`}>
@@ -206,11 +206,11 @@ function Body() {
         </button>
       } />
 
-      <div className="px-4 mt-3 lg:max-w-[1200px] lg:mx-auto lg:px-8">
+      <div className="px-4 mt-3 adm:max-w-[1200px] adm:mx-auto adm:px-8">
         <input value={q} onChange={e => setQ(e.target.value)} placeholder={t.aSearchO}
           className="w-full bg-[var(--panel)] border border-navy-line rounded-2xl py-2.5 px-4 text-[13.5px] font-medium outline-none focus:border-[var(--btn)] placeholder:text-[var(--ink3)]" />
       </div>
-      <div className="flex gap-2 px-4 mt-3 overflow-x-auto no-scrollbar lg:max-w-[1200px] lg:mx-auto lg:px-8 lg:flex-wrap">
+      <div className="flex gap-2 px-4 mt-3 overflow-x-auto no-scrollbar adm:max-w-[1200px] adm:mx-auto adm:px-8 adm:flex-wrap">
         <button onClick={() => setFilter('all')}
           className={`press shrink-0 px-3.5 py-2 rounded-xl text-[12.5px] font-extrabold transition-all ${filter === 'all' ? 'bg-[var(--btn)] text-[var(--btn-ink)]' : 'bg-[var(--panel)] text-[var(--mut)] border border-navy-line'}`}>
           {t.all} {counts.all || 0}
@@ -229,7 +229,7 @@ function Body() {
         ) : (
           <>
             {/* Mobile: accordion cards */}
-            <div className="lg:hidden px-4 mt-3 space-y-2.5">
+            <div className="adm:hidden px-4 mt-3 space-y-2.5">
               {shown.map(o => {
                 const open = openId === o.id
                 const nx = NEXT[o.status] || []
@@ -272,7 +272,7 @@ function Body() {
             </div>
 
             {/* Desktop / tablet: table */}
-            <div className="hidden lg:block px-8 mt-4 max-w-[1200px] mx-auto">
+            <div className="hidden adm:block px-8 mt-4 max-w-[1200px] mx-auto">
               <div className="bg-[var(--panel)] border border-navy-line rounded-[22px] overflow-hidden shadow-[0_2px_14px_-8px_rgba(15,30,154,.15)]">
                 <div className="grid grid-cols-[110px_minmax(0,1.1fr)_minmax(0,1.3fr)_110px_120px_250px] gap-4 px-5 py-3 border-b border-navy-line bg-paper text-[10px] font-extrabold uppercase tracking-[0.12em] text-[var(--mut)]">
                   <div>{t.aColNo}</div>
