@@ -533,14 +533,18 @@ export default async (req, res) => {
       /* "Boshqa odamga yuborish": o'sha raqamga bir marta SMS ketadi.
          Pullik xabar — bir raqamga sutkada ko'pi bilan 5 marta (rcpt-sms),
          ortiqcha SMS yuborish orqali bezovta qilishning oldini oladi. */
-      if (otherPhone) {
-        try {
-          if (await rateLimitKey(`rcpt-sms:${otherPhone}`, 5, 86400e3)) {
-            const rcptText = `Tekit Sushi: sizga buyurtma (#${row.id}) yuborildi. Summa: ${grandTotal.toLocaleString('ru-RU')} so'm.`;
-            void sendSms(otherPhone, rcptText).catch(() => {});
-          }
-        } catch (se) { console.error('recipient sms', se?.message); }
-      }
+      /* Mulkdor qarori (2026-12-22): buyurtma haqida SMS hozircha yuborilmaydi.
+         Shablon Eskiz'da tasdiqlanmagani uchun ham yuborilsa rad etilardi.
+         Limit + matn saqlanadi: shablon tasdiqlanganda quyidagini faqat
+         sharhdan chiqarish kifoya.
+         if (otherPhone) {
+           try {
+             if (await rateLimitKey(`rcpt-sms:${otherPhone}`, 5, 86400e3)) {
+               const rcptText = `Tekit Sushi: sizga buyurtma (#${row.id}) yuborildi. Summa: ${grandTotal.toLocaleString('ru-RU')} so'm.`;
+               void sendSms(otherPhone, rcptText).catch(() => {});
+             }
+           } catch (se) { console.error('recipient sms', se?.message); }
+         } */
     }
     // pay_status: createPayment ning holati (pending/unconfigured/error) — frontend havola
 // ochilmasa mijozga to'g'ri xabar ko'rsatish uchun.

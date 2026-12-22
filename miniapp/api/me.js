@@ -19,7 +19,11 @@ import { ensureReviewTables, recordReviewClick } from './_reviews.js';
 const CODE_TTL = 3 * 60;        // kod 3 daqiqa yashaydi
 const RESEND_COOLDOWN = 60;     // qayta yuborish oralig'i, sekund
 const MAX_VERIFY_ATTEMPTS = 5;  // bitta kodga urinishlar
-const OTP_TEXT = (code) => `Tekit Sushi: tasdiqlash kodingiz ${code}. Hech kimga bermang.`;
+/* Eskiz faqat kabinetda TASDIQLANGAN shablonga harfma-harf mos matnni yuboradi.
+   Tasdiqlangan shablon (#105809): "Tekit Sushi saytida ro'yxatdan o'tish uchun tasdiqlash kodi: #code#".
+   OTP faqat yangi raqamlarga ketadi (avval ro'yxatdan o'tgan raqam SMS'siz tizimga kiradi),
+   shuning uchun shu ro'yxatdan o'tish shabloni ishlatiladi. Kod o'rniga #code# ga kod qo'yiladi. */
+const OTP_TEXT = (code) => `Tekit Sushi saytida ro'yxatdan o'tish uchun tasdiqlash kodi: ${code}`;
 
 function ipOf(req) {
   return String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
