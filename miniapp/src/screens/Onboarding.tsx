@@ -185,19 +185,23 @@ export default function Onboarding() {
       </div>
 
       {/* 1-qadam: "Raqam to'g'rimi?" tasdiqlash oynasi
-        Tunda --bg2 sahifa foni bilan deyarli bir xil: oyna ko'rinmas bo'lardi.
-        Shuning uchun oyna --panel rangda va chegara bilan chizilgan. */}
+        Oyna va tugmalar tema tokenlari bilan chiziladi, qattiq rang yo'q:
+        - panel --panel, chegara --line2 (tunda --line panel bilan deyarli bir xil
+          bo'lib qolib, oyna qirrasi ko'rinmas edi);
+        - asosiy tugma --btn/--btn-ink: kunduz brend ko'k + oq matn, tunda
+          och ko'k (#29A8E0) + to'q matn, xuddi ilovaning boshqa tugmalari kabi;
+        - raqam rangi .ob-confirm-phone (kunduz brend ko'k, tunda och ko'k). */}
       {confirmOpen && (
         <div className="fixed inset-0 z-[85] bg-[rgba(10,15,24,.62)] grid place-items-center p-6" onClick={() => setConfirmOpen(false)}>
-          <div className="w-full max-w-[340px] bg-[var(--panel)] border border-navy-line rounded-3xl p-5 text-center shadow-2xl anim-up" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-[340px] bg-[var(--panel)] border border-[var(--line2)] rounded-3xl p-5 text-center shadow-2xl anim-up" onClick={(e) => e.stopPropagation()}>
             <div className="text-[16px] font-extrabold text-[var(--ink)]">{t.obConfirmTitle}</div>
             <div className="ob-confirm-phone mt-1.5 text-[18px] font-extrabold tracking-wide">{fmtPhone(phoneD)}</div>
             <button onClick={() => { setConfirmOpen(false); setOtpOpen(true) }}
-              className="mt-4 w-full py-3 rounded-2xl bg-navy text-white text-[14px] font-extrabold press">
+              className="mt-4 w-full py-3 rounded-2xl bg-[var(--btn)] text-[var(--btn-ink)] text-[14px] font-extrabold press">
               {t.obConfirmYes}
             </button>
             <button onClick={() => setConfirmOpen(false)}
-              className="mt-2 w-full py-2.5 rounded-2xl bg-[var(--bg)] border border-navy-line text-[var(--mut)] text-[13px] font-bold press">
+              className="mt-2 w-full py-2.5 rounded-2xl bg-[var(--bg)] border border-[var(--line2)] text-[var(--mut)] text-[13px] font-bold press">
               {t.obConfirmEdit}
             </button>
           </div>
