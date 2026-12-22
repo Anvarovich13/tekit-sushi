@@ -182,7 +182,9 @@ function Body() {
           )}
           {o.status_note && <div className="text-[11.5px] font-semibold text-[var(--mut)]">{o.status_note}</div>}
           {o.iiko_error && <div className="text-[11.5px] font-semibold text-red-600">iiko: {o.iiko_error}</div>}
-          {o.iiko_order_id && <div className="text-[11px] font-semibold text-emerald-700">iiko ✓ {String(o.iiko_order_id).slice(0, 8)}</div>}
+          {o.iiko_order_id && (['sending', 'sent', 'late'].includes(o.iiko_status)
+            ? <div className="text-[11px] font-semibold text-amber-700">iiko: kassa javobi kutilmoqda…</div>
+            : <div className="text-[11px] font-semibold text-emerald-700">iiko ✓ {String(o.iiko_order_id).slice(0, 8)}</div>)}
         </div>
       </div>
     )

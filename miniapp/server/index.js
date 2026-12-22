@@ -18,6 +18,7 @@ import { fileURLToPath } from 'url';
 import { recordReviewClick } from '../api/_reviews.js';
 import { getPool } from '../api/_db.js';
 import { createDelivery, addrNoteFrom } from '../api/_delivery.js';
+import { checkIikoOrders } from '../api/_iiko.js';
 import { pollDeliveryStates, noDriverWatchdog } from '../api/_delivery_poll.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -191,6 +192,16 @@ setInterval(async () => {
     stateBusy = false;
   }
 }, TAXI_POLL_MS);
+
+// iiko: yuborilgan buyurtma kassada haqiqatan yaratildimi (har 15 soniyada)
+let iikoBusy = false;
+setInterval(async () => {
+  if (iikoBusy) return;
+  iikoBusy = true;
+  try { await checkIikoOrders(getPool()); }
+  catch (e) { console.error('iiko check:', e?.message || e); }
+  finally { iikoBusy = false; }
+}, 15000);
 
 const PORT = Number(process.env.PORT || 3000);
 app.listen(PORT, () => console.log(`Tekit Sushi serveri ${PORT} portda ishlaydi`));

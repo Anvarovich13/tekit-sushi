@@ -1,8 +1,10 @@
 // iiko Cloud API klienti va nomenklatura sinxronizatsiyasi.
 // Hobby rejada 12 funksiya limiti: alohida funksiya emas, admin.js ichidan chaqiriladi.
 // Maxfiy qiymatlar faqat env'dan o'qiladi, javoblarga chiqarilmaydi.
+import { randomUUID } from 'node:crypto';
 import { registerThumbs, warmThumbs } from './_thumbs.js';
 import { applyTranslations } from './_iiko_translate.js';
+import { notifyAdmin } from './_notify.js';
 
 const BASE = (process.env.IIKO_BASE_URL || 'https://api-ru.iiko.services').replace(/\/+$/, '');
 
@@ -655,89 +657,220 @@ async function firstTerminalGroup(orgId) {
   return id;
 }
 
-export async function createIikoOrder(pool, order) {
+/* To'lov turlari har bir filialda o'z ID siga ega: iiko'dan o'qib, 10 daqiqa keshlaymiz. */
+const payCache = {}; // orgId -> { list, at }
+async function paymentTypes(orgId) {
+  const c = payCache[orgId];
+  if (c && Date.now() - c.at < 10 * 60 * 1000) return c.list;
+  const d = await call('/api/1/payment_types', { organizationIds: [orgId] });
+  const list = (Array.isArray(d && d.paymentTypes) ? d.paymentTypes : []).filter((x) => x && x.id && !x.isDeleted);
+  payCache[orgId] = { list, at: Date.now() };
+  return list;
+}
+
+export function pickCashType(list) {
+  return list.find((x) => x.paymentTypeKind === 'Cash') || null;
+}
+
+/* Onlayn (Multicard) to'lov turi. Avval env (IIKO_ONLINE_PAYMENT_TYPE_SAMPI / _MIROBOD),
+   keyin nomi bo'yicha. Mos tur topilmasa TAXMIN QILINMAYDI (boshqa xizmatning
+   turiga yozilsa hisobot buziladi): buyurtma to'lovsiz, "ONLAYN TO'LANGAN" izohi bilan ketadi. */
+export function pickOnlineType(list, branchKey) {
+  const envId = (process.env[`IIKO_ONLINE_PAYMENT_TYPE_${String(branchKey || '').toUpperCase()}`] || '').trim();
+  const usable = list.filter((x) => (x.paymentTypeKind === 'Card' || x.paymentTypeKind === 'External')
+    && x.paymentProcessingType !== 'Internal');
+  if (envId) return usable.find((x) => x.id === envId) || null;
+  return usable.find((x) => /multi\s*card|online|онлайн|mini\s*app/i.test(String(x.name || ''))) || null;
+}
+
+/* orders qatoridan iiko buyurtma tanasi (deliveries/create, order maydoni).
+   Tarmoqqa chiqmaydi — alohida sinash mumkin. */
+export function buildIikoOrder(order, { items, missing = [], cashType, onlineType, discountTypeId }) {
+  const isPickup = order.delivery_type === 'pickup';
+  const n = (v) => Math.max(0, Math.round(Number(v) || 0));
+  const itemsSum = items.reduce((a, x) => a + (x.price + (x.modifiers || []).reduce((q, m) => q + m.price * m.amount, 0)) * x.amount, 0);
+  const discount = Math.min(n(order.discount), itemsSum);
+  const fee = n(order.delivery_fee);
+  const payable = Math.max(0, n(order.grand_total ?? order.total) - n(order.coins_used));
+  const paidOnline = order.payment === 'online' && order.payment_status === 'paid';
+  const som = (v) => `${v.toLocaleString('ru-RU').replace(/\s/g, ' ')} so'm`;
+  const comment = [
+    `Buyurtma #${order.id}`,
+    paidOnline ? `ONLAYN TO'LANGAN (${som(payable)}) — mijozdan pul olinmasin` : `Mijozdan olinadi: ${som(payable)}`,
+    fee > 0 ? `shundan yetkazish: ${som(fee)}` : null,
+    discount > 0 ? `Chegirma: ${som(discount)}${order.promo_code ? ` (${order.promo_code})` : ''}` : null,
+    n(order.coins_used) > 0 ? `Coin: ${som(n(order.coins_used))}` : null,
+    missing.length ? `iiko'da yo'q taomlar: ${missing.join(', ')}` : null,
+    order.other_name || order.other_phone ? `Qabul qiluvchi: ${[order.other_name, order.other_phone].filter(Boolean).join(', ')}` : null,
+    order.note || null,
+  ].filter(Boolean).join('; ').slice(0, 1000);
+  const digits = String(order.phone || '').replace(/\D/g, '');
+  const body = {
+    phone: digits ? `+${digits}` : '',
+    orderServiceType: isPickup ? 'DeliveryByClient' : 'DeliveryByCourier',
+    comment,
+    customer: { type: 'regular', name: String(order.name || 'Mijoz').slice(0, 60) },
+    items,
+  };
+  // Kassaga yoziladigan summa: faqat taomlar uchun to'lov (yetkazish iiko tarkibida yo'q)
+  const sum = Math.min(Math.max(0, payable - fee), itemsSum - (discountTypeId ? discount : 0));
+  if (sum > 0) {
+    if (paidOnline) {
+      if (onlineType) body.payments = [{ paymentTypeKind: onlineType.paymentTypeKind, paymentTypeId: onlineType.id, sum, isProcessedExternally: true }];
+    } else if (cashType) {
+      body.payments = [{ paymentTypeKind: 'Cash', paymentTypeId: cashType.id, sum, isProcessedExternally: false }];
+    }
+  }
+  if (discountTypeId && discount > 0) body.discountsInfo = { discounts: [{ type: 'RMS', discountTypeId, sum: discount }] };
+  if (!isPickup) {
+    const dp = order.addr_details || {};
+    const cut = (v) => String(v || '').trim().slice(0, 10) || undefined;
+    const line1 = [order.address, dp.building && `uy ${dp.building}`, dp.housing && `korpus ${dp.housing}`]
+      .map((v) => String(v || '').trim()).filter(Boolean).join(', ').slice(0, 250);
+    const point = {};
+    if (line1) point.address = { type: 'city', line1, flat: cut(dp.apartment), entrance: cut(dp.entrance), floor: cut(dp.floor), doorphone: cut(dp.passcode) };
+    if (order.lat != null && order.lon != null && Number.isFinite(Number(order.lat)) && Number.isFinite(Number(order.lon))) {
+      point.coordinates = { latitude: Number(order.lat), longitude: Number(order.lon) };
+    }
+    const hint = [dp.gate_passcode && `Darvoza: ${dp.gate_passcode}`, dp.leave_on_door && 'Eshik oldida qoldirish', dp.note_driver]
+      .filter(Boolean).join('; ').slice(0, 500);
+    if (hint) point.comment = hint;
+    if (point.address || point.coordinates) body.deliveryPoint = point;
+  }
+  // Mijoz tanlagan vaqt: filialning mahalliy vaqti, vaqt mintaqasisiz
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(String(order.delivery_time || ''))) body.completeBefore = `${order.delivery_time}:00.000`;
+  return body;
+}
+
+const iikoErrText = (d, status) => String((d && (d.errorDescription || d.error || d.description || d.message)) || `HTTP ${status}`).slice(0, 300);
+
+async function sendIikoOrder(pool, order, iikoId) {
+  const branchKey = order.branch === 'nukus' ? 'mirobod' : order.branch; // eski buyurtmalar uchun moslash
+  const orgId = BRANCH_TO_ORG[branchKey] || process.env.IIKO_ORGANIZATION_ID || null;
+  if (!orgId) throw new Error('iiko filiali topilmadi');
+  const src = Array.isArray(order.items) ? order.items : [];
+  // Narx mijozga ko'rsatilgani bilan bir xil (aksiya ham): bazadan, brauzerdan emas
+  const r = await pool.query(
+    `SELECT m.id, m.iiko_id, m.price, m.sale_active, m.sale_percent, m.sale_price,
+            CASE WHEN c.sale_active THEN COALESCE(c.sale_percent, 0) ELSE 0 END AS cat_pct
+     FROM menu_items m LEFT JOIN menu_categories c ON c.slug = m.cat WHERE m.id = ANY($1)`, [src.map((i) => i.id)]);
+  const byId = new Map(r.rows.map((x) => [x.id, x]));
+  const { effPrice } = await import('./menu.js'); // menu.js ham shu modulni import qiladi
+  const optIds = [...new Set(src.flatMap((it) => (it.mods || []).flatMap((g) => (g.options || []).map((op) => op && op.option_id))).filter(Boolean))];
+  const optMap = new Map();
+  if (optIds.length) {
+    const q = await pool.query('SELECT id, iiko_product_id, price FROM menu_mod_options WHERE id = ANY($1)', [optIds]);
+    for (const x of q.rows) optMap.set(x.id, x);
+  }
+  const items = [], missing = [];
+  for (const it of src) {
+    const m = byId.get(it.id);
+    if (!m || !m.iiko_id) { missing.push(`${it.title || it.id} x${it.q}`); continue; }
+    const entry = { type: 'Product', productId: m.iiko_id, amount: it.q, price: Number(effPrice({ ...m, price: Number(m.price) }, Number(m.cat_pct) || 0).price) || 0 };
+    const mods = [];
+    for (const g of (it.mods || [])) for (const op of (g.options || [])) {
+      const row = op && optMap.get(op.option_id);
+      if (row && row.iiko_product_id) mods.push({ productId: row.iiko_product_id, amount: Number(op.q) || 1, price: Number(row.price) || 0 });
+    }
+    if (mods.length) entry.modifiers = mods;
+    items.push(entry);
+  }
+  if (!items.length) throw new Error("buyurtmadagi taomlar iiko'da topilmadi");
+  const types = await paymentTypes(orgId);
+  const discountTypeId = Number(order.discount) > 0 ? await promoDiscountTypeId(orgId, await getToken()) : null;
+  const terminalGroupId = await firstTerminalGroup(orgId);
+  if (!terminalGroupId) throw new Error("filialda iiko terminali yo'q");
+  const refs = { items, missing, cashType: pickCashType(types), onlineType: pickOnlineType(types, branchKey), discountTypeId };
+  const post = async (order_) => raw('/api/1/deliveries/create', await getToken(), {
+    organizationId: orgId, terminalGroupId, createOrderSettings: { transportToFrontTimeout: 60 }, order: { id: iikoId, ...order_ },
+  });
+  // ID yuborishdan OLDIN saqlanadi: aloqa uzilsa ham buyurtma yetgan-yetmaganini tekshira olamiz
+  await pool.query('UPDATE orders SET iiko_order_id=$1, iiko_org=$2 WHERE id=$3', [iikoId, orgId, String(order.id)]);
+  let rr;
+  try { rr = await post(buildIikoOrder(order, refs)); }
+  catch (e) { console.error('iiko order', order.id, 'aloqa uzildi:', e && e.message); return { iikoId, orgId, status: 'sent' }; }
+  // iiko chegirma turini rad etsa, buyurtma baribir yetsin: chegirmasiz qayta urinish.
+  if (rr.status === 400 && discountTypeId && /discount|скидк/i.test(JSON.stringify(rr.data || ''))) {
+    rr = await post(buildIikoOrder(order, { ...refs, discountTypeId: null }));
+  }
+  const info = rr.data && rr.data.orderInfo;
+  if (rr.status !== 200 || !info || !info.id) throw new Error(iikoErrText(rr.data, rr.status));
+  if (info.creationStatus === 'Error') throw new Error(iikoErrText(info.errorInfo, 200));
+  return { iikoId: info.id, orgId, status: info.creationStatus === 'Success' ? 'ok' : 'sent' };
+}
+
+let iikoCols;
+function ensureIikoCols(pool) {
+  if (!iikoCols) {
+    iikoCols = pool.query(
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS iiko_order_id text;
+       ALTER TABLE orders ADD COLUMN IF NOT EXISTS iiko_error text;
+       ALTER TABLE orders ADD COLUMN IF NOT EXISTS iiko_status text;
+       ALTER TABLE orders ADD COLUMN IF NOT EXISTS iiko_org text;
+       ALTER TABLE orders ADD COLUMN IF NOT EXISTS iiko_sent_at timestamptz;`
+    ).catch((e) => { iikoCols = null; throw e; });
+  }
+  return iikoCols;
+}
+
+async function iikoFailed(pool, orderId, message, unsure = false) {
+  const msg = String(message || 'xato').slice(0, 300);
+  console.error('iiko order', orderId, msg);
+  await pool.query(`UPDATE orders SET iiko_status=$3, iiko_error=$1,
+            iiko_order_id=CASE WHEN $3='late' THEN iiko_order_id ELSE NULL END WHERE id=$2`, [msg, String(orderId), unsure ? 'late' : 'error']);
+  await notifyAdmin(`⚠️ Buyurtma #${orderId} ${unsure ? "iiko'da TASDIQLANMADI" : "iiko'ga (oshxonaga) TUSHMADI"}.\nSabab: ${msg}\n${unsure ? "Avval iiko'da shu raqam bor-yo'qligini tekshiring, bo'lmasa qo'lda kiriting." : "Buyurtmani iiko'ga qo'lda kiriting."}`);
+}
+
+/* Buyurtmani oshxonaga yuborish. Hammasi orders qatoridan o'qiladi, natija ham
+   shu yerga yoziladi: iiko_status = sent (kassadan javob kutilmoqda) | ok | error |
+   late (noaniq: javob kechikdi, tekshirish davom etadi).
+   Hech qachon tashlamaydi: iiko xatosi buyurtmani buzmasin. */
+export async function submitIikoOrder(pool, orderId) {
   try {
-    const branchKey = order.branch === 'nukus' ? 'mirobod' : order.branch; // eski buyurtmalar uchun moslash
-    const orgId = (branchKey && BRANCH_TO_ORG[branchKey]) || process.env.IIKO_ORGANIZATION_ID || null;
-    if (!orgId) return { skipped: true, reason: 'org_not_set' };
-
-    const ids = (order.items || []).map((i) => i.id);
-    const r = await pool.query('SELECT id, iiko_id, price FROM menu_items WHERE id = ANY($1)', [ids]);
-    const byId = new Map(r.rows.map((x) => [x.id, x]));
-    // Modifikatorlar: iiko_product_id menyudagi variantlardan olinadi
-    const optIds = [];
-    for (const it of order.items || []) for (const g of (it.mods || [])) for (const op of (g.options || [])) if (op && op.option_id) optIds.push(op.option_id);
-    const optMap = new Map();
-    if (optIds.length) {
-      try {
-        const or_ = await pool.query('SELECT id, iiko_product_id, price FROM menu_mod_options WHERE id = ANY($1)', [...new Set(optIds)]);
-        for (const r of or_.rows) optMap.set(r.id, r);
-      } catch (me) { console.error('iiko mods lookup', me && me.message); }
-    }
-    const iikoItems = [];
-    for (const it of order.items || []) {
-      const m = byId.get(it.id);
-      if (!m || !m.iiko_id) continue; // qo'lda qo'shilgan elementlar iiko'ga bormaydi
-      const entry = { productId: m.iiko_id, type: 'Product', amount: it.q, price: Number(m.price) || 0 };
-      const mods = [];
-      for (const g of (it.mods || [])) for (const op of (g.options || [])) {
-        const row = optMap.get(op.option_id);
-        if (row && row.iiko_product_id) mods.push({ productId: row.iiko_product_id, type: 'Product', amount: Number(op.q) || 1, price: Number(row.price) || 0 });
-      }
-      if (mods.length) entry.modifiers = mods;
-      iikoItems.push(entry);
-    }
-    if (!iikoItems.length) return { skipped: true, reason: 'no_iiko_items' };
-
-    const isPickup = order.delivery_type === 'pickup';
-    const discountSum = Math.round(Number(order.discount) || 0);
-    let discounts = null;
-    if (discountSum > 0) {
-      try {
-        const typeId = await promoDiscountTypeId(orgId, await getToken());
-        if (typeId) discounts = [{ discountTypeId: typeId, sum: discountSum, type: 'RMS' }];
-      } catch (de) { console.error('iiko discount type', de && de.message); }
-    }
-    // Bizning buyurtma raqami comment'ning birinchi qismi: iiko adminlari bizning raqam bilan moslashtira oladi.
-    // (iiko'ning o'z id si alohida: orders.iiko_order_id da saqlanadi.)
-    const commentParts = [`Buyurtma #${order.id}`, order.addr_note, order.note, order.name ? `Ism: ${order.name}` : null,
-      order.promo_code ? `Promokod: ${order.promo_code}` : null].filter(Boolean);
-    const orderBody = {
-      items: iikoItems,
-      phone: order.phone || '',
-      orderServiceType: isPickup ? 'DeliveryPickUp' : 'DeliveryByCourier',
-      customer: { name: String(order.name || '').slice(0, 120), type: 'regular' },
-      customerComment: commentParts.join('; ') || undefined,
-      payments: [{ paymentTypeKind: 'Cash', sum: Number(order.grand_total || order.total) || 0 }],
-    };
-    if (discounts) orderBody.discounts = discounts;
-    if (!isPickup && order.address) {
-      const dp = order.addr_details || {};
-      const addr = { street: { name: String(order.address) }, house: String(dp.building || '') };
-      if (dp.housing) addr.housing = String(dp.housing);
-      if (dp.entrance) addr.entrance = String(dp.entrance);
-      if (dp.floor) addr.floor = String(dp.floor);
-      if (dp.apartment) addr.flat = String(dp.apartment);
-      orderBody.deliveryPoint = { address: addr };
-    }
-    if (order.when && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(String(order.when))) {
-      try { orderBody.deliveryDate = new Date(String(order.when).replace(' ', 'T') + ':00+05:00').toISOString(); } catch (te) {}
-    }
-    const terminalGroupId = await firstTerminalGroup(orgId).catch(() => null);
-    const payload = { organizationId: orgId, ...(terminalGroupId ? { terminalGroupId } : {}), order: orderBody };
-    let rr = await raw('/api/1/deliveries/create', await getToken(), payload);
-    // iiko chegirma turini rad etsa, buyurtma baribir yetsin: chegirmasiz qayta urinish.
-    if (rr.status !== 200 && discounts && /discount|chegirma|промо|скидк/i.test(JSON.stringify(rr.data || ''))) {
-      delete orderBody.discounts;
-      rr = await raw('/api/1/deliveries/create', await getToken(), payload);
-    }
-    if (rr.status !== 200 || !rr.data) {
-      const msg = (rr.data && (rr.data.errorDescription || rr.data.error || rr.data.description)) || `HTTP ${rr.status}`;
-      return { ok: false, error: String(msg).slice(0, 300) };
-    }
-    const iikoId = (rr.data && rr.data.orderInfo && rr.data.orderInfo.id) || (rr.data && rr.data.id) || null;
-    return { ok: true, iikoId };
+    await ensureIikoCols(pool);
+    // Bitta buyurtma faqat bir marta yuboriladi (webhook takror kelsa ham)
+    const q = await pool.query(
+      `UPDATE orders SET iiko_status='sending', iiko_sent_at=now()
+       WHERE id=$1 AND iiko_status IS NULL AND iiko_order_id IS NULL RETURNING *`, [String(orderId)]);
+    const order = q.rows[0];
+    if (!order) return;
+    const parse = (v) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return null; } };
+    order.items = parse(order.items);
+    order.addr_details = parse(order.addr_details);
+    const r = await sendIikoOrder(pool, order, randomUUID());
+    await pool.query('UPDATE orders SET iiko_order_id=$1, iiko_org=$2, iiko_status=$3, iiko_error=NULL WHERE id=$4',
+      [r.iikoId, r.orgId, r.status, String(orderId)]);
   } catch (e) {
-    return { ok: false, error: String((e && e.message) || e).slice(0, 300) };
+    try { await iikoFailed(pool, orderId, e && e.message); } catch (e2) { console.error('iiko order', orderId, e2 && e2.message); }
+  }
+}
+
+/* iiko buyurtmani avval qabul qiladi, kassada esa keyinroq yaratadi yoki rad etadi
+   (terminal o'chiq, taom stop-listda...). server/index.js buni muntazam chaqiradi:
+   natija bazaga yoziladi, 5 daqiqada tasdiq kelmasa adminga xabar ketadi. */
+export async function checkIikoOrders(pool) {
+  await ensureIikoCols(pool);
+  const q = await pool.query(
+    `SELECT id, iiko_order_id, iiko_org, iiko_status, iiko_sent_at < now() - interval '5 minutes' AS late
+     FROM orders WHERE iiko_status IN ('sent','sending')
+        OR (iiko_status='late' AND iiko_order_id IS NOT NULL AND iiko_sent_at > now() - interval '3 hours')
+     ORDER BY id DESC LIMIT 50`);
+  for (const o of q.rows) {
+    try {
+      if (!o.iiko_order_id) {
+        if (o.late) await iikoFailed(pool, o.id, "yuborish yakunlanmadi — javob kelmadi", true);
+        continue;
+      }
+      let x = null, readErr = null;
+      try {
+        const d = await call('/api/1/deliveries/by_id', { organizationId: o.iiko_org, orderIds: [o.iiko_order_id] });
+        x = ((d && d.orders) || [])[0] || null;
+      } catch (e) { readErr = e; }
+      const st = x && x.creationStatus;
+      if (st === 'Success') await pool.query("UPDATE orders SET iiko_status='ok', iiko_error=NULL WHERE id=$1", [o.id]);
+      else if (st === 'Error') await iikoFailed(pool, o.id, iikoErrText(x.errorInfo, 200));
+      else if (st === 'Cancelled') await iikoFailed(pool, o.id, 'iiko buyurtmani bekor qildi');
+      else if (o.late && o.iiko_status !== 'late') await iikoFailed(pool, o.id, readErr ? `holatni o'qib bo'lmadi: ${readErr.message}` : 'filial kassasi 5 daqiqada tasdiqlamadi (terminal oflayn bo\'lishi mumkin)', true);
+    } catch (e) { console.error('iiko check', o.id, e && e.message); }
   }
 }

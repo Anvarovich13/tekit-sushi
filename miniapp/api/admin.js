@@ -270,7 +270,7 @@ export default async (req, res) => {
       if (action === 'bootstrap') {
         const [o, st, catsR, itemsR, promosR, riskR, syncR, revR, revCR, clickR] = await Promise.all([
           P.query(`SELECT id, created_at, name, phone, address, branch, delivery_type, payment, total, status, status_note,
-                          items, note, delivery_time, promo_code, discount, iiko_order_id, iiko_error,
+                          items, note, delivery_time, promo_code, discount, iiko_order_id, iiko_error, to_jsonb(orders)->>'iiko_status' AS iiko_status,
                           delivery_provider, delivery_status, delivery_external_id, delivery_fee, delivery_data, payment_status, payment_url,
                           coins_used, coins_earned
                    FROM orders ORDER BY id DESC LIMIT 300`),
@@ -301,7 +301,7 @@ export default async (req, res) => {
       if (action === 'orders') {
         const r = await P.query(
           `SELECT id, created_at, name, phone, address, branch, delivery_type, payment, total, status, status_note,
-                  items, note, delivery_time, promo_code, discount, iiko_order_id, iiko_error,
+                  items, note, delivery_time, promo_code, discount, iiko_order_id, iiko_error, to_jsonb(orders)->>'iiko_status' AS iiko_status,
                   delivery_provider, delivery_status, delivery_external_id, delivery_fee, delivery_data, payment_status, payment_url,
                   coins_used, coins_earned
            FROM orders ORDER BY id DESC LIMIT 300`);

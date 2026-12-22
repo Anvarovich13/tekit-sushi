@@ -3,7 +3,7 @@ import { readCust } from './_customer.js';
 import { ensureCoinsSchema, spendOrderCoins, refundOrderCoins, coinsBalance, resolveCoinAccount, coinCfg } from './_coins.js';
 import { createDelivery, quoteDelivery, scheduleDelivery, cityOf, TASHKENT_RE, addrNoteFrom } from './_delivery.js';
 import { effPrice } from './menu.js';
-import { createIikoOrder } from './_iiko.js';
+import { submitIikoOrder } from './_iiko.js';
 import { createPayment } from './_payment.js';
 import { notifyUser } from './_notify.js';
 import { sendSms } from './_sms.js';
@@ -505,20 +505,8 @@ export default async (req, res) => {
          bu _webhook_payment.js (success) ichida chaqiriladi. To'lanmagan onlayn
          buyurtma oshxonaga tushmaydi (ega qarori, 2026-12-22). */
       if (!onlinePay) {
-        try {
-          const iiko = await createIikoOrder(pool, {
-            id: row.id, address: o.address || null, branch: o.branch || null,
-            phone, name, note: o.note || null, items: storedItems,
-            total: finalTotal, grand_total: grandTotal, delivery_type: o.delivery_type,
-            promo_code: promoCode, discount, addr_note: addrNote, addr_details: addrDetails,
-          });
-          if (iiko && iiko.iikoId) {
-            await pool.query('UPDATE orders SET iiko_order_id=$1, iiko_error=NULL WHERE id=$2', [String(iiko.iikoId), row.id]);
-          } else if (iiko && iiko.error) {
-            console.error('iiko order', iiko.error);
-            await pool.query('UPDATE orders SET iiko_error=$1 WHERE id=$2', [String(iiko.error).slice(0, 300), row.id]);
-          }
-        } catch (ie) { console.error('iiko order', ie?.message); }
+        // Kutilmaydi: mijoz javobi iiko tezligiga bog'liq emas, natija bazaga yoziladi
+        void submitIikoOrder(pool, row.id);
       }
       // Mijozga Telegram xabari (bepul, SMS o'rniga)
       if (tgId) {
