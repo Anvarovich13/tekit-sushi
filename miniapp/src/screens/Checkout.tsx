@@ -34,6 +34,9 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
   const [otherPhoneD, setOtherPhoneD] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const [err, setErr] = React.useState('')
+  /* To'lov provayderi javob bermadi (payment_unavailable): naqdga o'tish /
+     qayta urinish oynasi. Bu paytda buyurtma umuman saqlanmagan bo'ladi. */
+  const [payFail, setPayFail] = React.useState(false)
   const [done, setDone] = React.useState<{ oid: number; payWarn?: boolean; payUrl?: string } | null>(null)
 
   /* Zakaz yuborilgach: 2 sekund "qabul qilindi" ekrani ko'rinadi, so'ng
@@ -207,7 +210,11 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
      tekshiruvi faqat onboarding oynasida bir marta ishlaydi. */
   function submit() { doPlace() }
 
-  async function doPlace() {
+  async function doPlace(payOverride?: 'cash' | 'online') {
+    /* payOverride: "Naqdga o'tish" tugmasi to'lov usulini cash qilib qayta
+       yuboradi (state yangilanishi keyingi renderda bo'lgani uchun alohida
+       uzatiladi). */
+    const payNow = payOverride || pay
     setBusy(true); setErr('')
     // Idempotentlik: bir urinish = bitta ref; xato bo'lsa xuddi shu ref bilan qayta uriniladi
     if (!idemRef.current) {
@@ -230,7 +237,7 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
           lon: mode === 'delivery' ? (user?.lon ?? null) : null,
           branch: mode === 'pickup' && pickup ? pickup.branch : null,
           when: pickupWhen,
-          pay, payment: pay, note,
+          pay: payNow, payment: payNow, note,
           change_amount: null,
           promo: promoPct > 0 ? promoCode : '',
           coins_to_use: coinsUsed,
@@ -251,16 +258,17 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
         else if (j?.error === 'coins_locked') setErr(t.coinsErrLocked.replace('{n}', fmt(coinCfg.min_balance)))
         else if (j?.error === 'coins_exceed_balance') setErr(t.coinsErrBalance)
         else if (j?.error === 'coins_need_telegram') setErr(t.coinsErrTg)
+        else if (j?.error === 'payment_unavailable') setPayFail(true)
         else throw new Error()
       } else {
         const j = await r.json()
         // Multicard havolasi kelmadi (kalitlar sozlanmagan yoki API xato): buyurtma baribir
         // qabul qilindi, lekin mijozga to'lovni operator bilan kelishib to'lash kerakligini
         // aytaqda ogohlantiramiz.
-        setDone({ oid: j.order_id, payWarn: pay === 'online' && !j.pay_url, payUrl: j.pay_url || undefined })
+        setDone({ oid: j.order_id, payWarn: payNow === 'online' && !j.pay_url, payUrl: j.pay_url || undefined })
         /* To'lov sahifasi shu oynada ochiladi; ochilmasa ekrandagi "To'lash" tugmasi bor */
         if (j.pay_url) setTimeout(() => openPayPage(j.pay_url), 900)
-        saveMyOrder({ oid: j.order_id, at: new Date().toISOString(), status: 'new', payUrl: j.pay_url || null, payStatus: pay === 'online' ? 'pending' : null, items, sum: j.grand_total ?? grand, mode, pay, addr: mode === 'delivery' ? addr : branchLabel(t, pickup?.branch, ff.branches, lang), name, phone: '+998' + phone9(phoneD), branch: mode === 'pickup' && pickup ? pickup.branch : null, when: pickupWhen, fee: mode === 'delivery' ? dFee : 0, discount, coinsUsed: typeof j.coins_used === 'number' ? j.coins_used : coinsUsed })
+        saveMyOrder({ oid: j.order_id, at: new Date().toISOString(), status: 'new', payUrl: j.pay_url || null, pay: payNow, payStatus: payNow === 'online' ? 'pending' : null, items, sum: j.grand_total ?? grand, mode, pay, addr: mode === 'delivery' ? addr : branchLabel(t, pickup?.branch, ff.branches, lang), name, phone: '+998' + phone9(phoneD), branch: mode === 'pickup' && pickup ? pickup.branch : null, when: pickupWhen, fee: mode === 'delivery' ? dFee : 0, discount, coinsUsed: typeof j.coins_used === 'number' ? j.coins_used : coinsUsed })
         refreshCoins()
         clearCart()
         idemRef.current = ''
@@ -283,6 +291,24 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
           yo'q, oddiy pb-28 yetarli. */}
       {/* Buyurtma yuborilayotganda umumiy yuklanish ekrani (ikki marta bosishdan ham saqlaydi) */}
       {busy && <LoadingScreen />}
+      {/* To'lov provayderi javob bermadi (payment_unavailable): hech narsa
+          saqlanmagan. Mijoz naqdga o'tishi yoki qayta urinib ko'rishi mumkin. */}
+      {payFail && (
+        <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/55 p-5">
+          <div className="w-full max-w-sm rounded-2xl bg-[var(--panel)] border border-[var(--line2)] p-5 text-center shadow-xl">
+            <div className="text-[16px] font-extrabold text-[var(--ink)]">{t.payFailTitle}</div>
+            <div className="mt-2 text-[13.5px] leading-snug text-[var(--mut2)]">{t.payFailText}</div>
+            <button disabled={busy} onClick={() => { setPayFail(false); setPay('cash'); doPlace('cash') }}
+              className="press focus-ring mt-4 w-full py-3.5 rounded-2xl bg-navy text-white text-[14.5px] font-extrabold disabled:opacity-40 active:scale-[.99] transition-transform">
+              {t.payFailCash}
+            </button>
+            <button disabled={busy} onClick={() => { if (!busy) { setPayFail(false); doPlace() } }}
+              className="press mt-2 w-full py-3.5 rounded-2xl bg-navy-soft text-[var(--acc)] text-[14.5px] font-bold disabled:opacity-40">
+              {t.payFailRetry}
+            </button>
+          </div>
+        </div>
+      )}
       {!panel && <TopBar title={t.checkout} />}
       {done ? (
         <div className="px-4 pt-16 text-center lg:max-w-[560px] lg:mx-auto">

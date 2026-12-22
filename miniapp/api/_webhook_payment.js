@@ -1,7 +1,8 @@
 import { getPool } from './_db.js';
 import { cors } from './_verify.js';
 import { checkMulticardSign, checkPaymentWebhookSecret, multicardEnabled } from './_payment.js';
-import { createDelivery, scheduleDelivery } from './_delivery.js';
+import { createDelivery, scheduleDelivery, addrNoteFrom } from './_delivery.js';
+import { createIikoOrder } from './_iiko.js';
 
 // Multicard holatlari: draft | progress | hold | success | error | revert
 const LEGACY = {
@@ -44,14 +45,14 @@ export const paymentHandler = async (req, res) => {
   let order = null;
   if (orderId) {
     const q = await getPool().query(
-      `SELECT id, total, grand_total, delivery_type, delivery_status, payment_status, address, name, phone, note
+      `SELECT id, total, grand_total, delivery_type, delivery_status, payment_status, address, name, phone, note, branch, items, promo_code, discount, addr_details, iiko_order_id
        FROM orders WHERE id=$1`, [String(orderId)]
     );
     if (q.rows.length) order = q.rows[0];
   }
   if (!order && b.uuid) {
     const q = await getPool().query(
-      `SELECT id, total, grand_total, delivery_type, delivery_status, payment_status, address, name, phone, note
+      `SELECT id, total, grand_total, delivery_type, delivery_status, payment_status, address, name, phone, note, branch, items, promo_code, discount, addr_details, iiko_order_id
        FROM orders WHERE payment_external_id=$1`, [String(b.uuid)]
     );
     if (q.rows.length) order = q.rows[0];
@@ -93,6 +94,31 @@ export const paymentHandler = async (req, res) => {
           await getPool().query('UPDATE orders SET delivery_external_id=$1, delivery_status=$2 WHERE id=$3', [String(d.external_id), d.status, order.id]);
         }
       } catch (de) { console.error('delivery after payment', de?.message); }
+    }
+    /* Oshxona (iiko): onlayn to'lovda buyurtma faqat to'lov tasdiqlanganda
+       oshxonaga yuboriladi — order.js onlaynda iiko'ni ataylab kutib turadi
+       (to'lanmagan buyurtma oshxonaga tushmaydi). iiko_order_id bilan
+       qo'riqlanadi: webhook ikki marta kelsa ikkinchi marta yuborilmaydi. */
+    if (!order.iiko_order_id) {
+      try {
+        let items = [];
+        try { items = typeof order.items === 'string' ? JSON.parse(order.items) : (order.items || []); } catch { items = []; }
+        let addrDetails = null;
+        try { addrDetails = order.addr_details ? (typeof order.addr_details === 'string' ? JSON.parse(order.addr_details) : order.addr_details) : null; } catch { addrDetails = null; }
+        const iiko = await createIikoOrder(getPool(), {
+          id: order.id, address: order.address || null, branch: order.branch || null,
+          phone: order.phone, name: order.name, note: order.note || null, items,
+          total: Number(order.total) || 0, grand_total: total, delivery_type: order.delivery_type,
+          promo_code: order.promo_code || null, discount: order.discount || null,
+          addr_note: addrNoteFrom(addrDetails), addr_details: addrDetails,
+        });
+        if (iiko && iiko.iikoId) {
+          await getPool().query('UPDATE orders SET iiko_order_id=$1, iiko_error=NULL WHERE id=$2', [String(iiko.iikoId), String(order.id)]);
+        } else if (iiko && iiko.error) {
+          console.error('iiko after payment', iiko.error);
+          await getPool().query('UPDATE orders SET iiko_error=$1 WHERE id=$2', [String(iiko.error).slice(0, 300), String(order.id)]);
+        }
+      } catch (ie) { console.error('iiko after payment', ie?.message); }
     }
     return res.status(200).json({ success: true, message: 'ok' });
   }

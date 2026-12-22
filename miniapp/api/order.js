@@ -1,6 +1,6 @@
 import { getPool } from './_db.js';import { cors, rateLimit, rateLimitKey, tgUserFrom } from './_verify.js';
 import { readCust } from './_customer.js';
-import { ensureCoinsSchema, spendOrderCoins, coinsBalance, resolveCoinAccount, coinCfg } from './_coins.js';
+import { ensureCoinsSchema, spendOrderCoins, refundOrderCoins, coinsBalance, resolveCoinAccount, coinCfg } from './_coins.js';
 import { createDelivery, quoteDelivery, scheduleDelivery, cityOf, TASHKENT_RE, addrNoteFrom } from './_delivery.js';
 import { effPrice } from './menu.js';
 import { createIikoOrder } from './_iiko.js';
@@ -475,7 +475,21 @@ export default async (req, res) => {
             'UPDATE orders SET payment_external_id=$2, payment_url=$3 WHERE id=$1',
             [String(row.id), payInfo.external_id ? String(payInfo.external_id) : null, payInfo.pay_url || null]
           );
-        } catch (pe) { console.error('payment invoice', pe?.message); payInfo = { pay_url: null }; }
+        } catch (pe) { console.error('payment invoice', pe?.message); payInfo = { provider: 'multicard', pay_url: null, status: 'error' }; }
+        /* To'lov provayderi javob bermadi (invoys ochilmadi — API pastda yoki
+           ERROR_NOT_ACTIVE): buyurtma UMUMYAN saqlanmaydi. Ishlatilgan coinlar
+           qaytariladi, oshxonaga (iiko) hech narsa ketmaydi, mijozga
+           "naqdga o'tish / qayta urinish" oynasi chiqadi (error:
+           payment_unavailable). Yozuv o'chirilgani uchun client_ref bo'shaydi —
+           "qayta urinish" dubl buyurtma yaratmaydi. */
+        if (!payInfo || !payInfo.pay_url) {
+          try { await refundOrderCoins(pool, row.id); } catch (re) { console.error('coins refund on payfail', re?.message); }
+          try {
+            const del = await pool.query("DELETE FROM orders WHERE id=$1 AND payment_status='pending'", [String(row.id)]);
+            if (del.rowCount === 0) console.error('order NOT deleted on payfail (id=' + row.id + ') — operator tekshirishi kerak');
+          } catch (de) { console.error('order delete on payfail', de?.message); }
+          return res.status(502).json({ ok: false, error: 'payment_unavailable' });
+        }
       }
       // Adapter: yetkazib berish (onlayn to'lovda to'lovdan keyin, webhook ichida)
       if (!onlinePay) {
@@ -486,21 +500,26 @@ export default async (req, res) => {
           }
         } catch (de) { console.error('delivery adapter', de?.message); }
       }
-      // iiko: buyurtma oshxonaga yuboriladi (xato bo'lsa ham buyurtma saqlanadi)
-      try {
-        const iiko = await createIikoOrder(pool, {
-          id: row.id, address: o.address || null, branch: o.branch || null,
-          phone, name, note: o.note || null, items: storedItems,
-          total: finalTotal, grand_total: grandTotal, delivery_type: o.delivery_type,
-          promo_code: promoCode, discount, addr_note: addrNote, addr_details: addrDetails,
-        });
-        if (iiko && iiko.iikoId) {
-          await pool.query('UPDATE orders SET iiko_order_id=$1, iiko_error=NULL WHERE id=$2', [String(iiko.iikoId), row.id]);
-        } else if (iiko && iiko.error) {
-          console.error('iiko order', iiko.error);
-          await pool.query('UPDATE orders SET iiko_error=$1 WHERE id=$2', [String(iiko.error).slice(0, 300), row.id]);
-        }
-      } catch (ie) { console.error('iiko order', ie?.message); }
+      /* iiko: buyurtma oshxonaga yuboriladi (xato bo'lsa ham buyurtma saqlanadi).
+         ONLAYN TO'LOVDA istisno: oshxona faqat to'lov tasdiqlanganda yuboriladi —
+         bu _webhook_payment.js (success) ichida chaqiriladi. To'lanmagan onlayn
+         buyurtma oshxonaga tushmaydi (ega qarori, 2026-12-22). */
+      if (!onlinePay) {
+        try {
+          const iiko = await createIikoOrder(pool, {
+            id: row.id, address: o.address || null, branch: o.branch || null,
+            phone, name, note: o.note || null, items: storedItems,
+            total: finalTotal, grand_total: grandTotal, delivery_type: o.delivery_type,
+            promo_code: promoCode, discount, addr_note: addrNote, addr_details: addrDetails,
+          });
+          if (iiko && iiko.iikoId) {
+            await pool.query('UPDATE orders SET iiko_order_id=$1, iiko_error=NULL WHERE id=$2', [String(iiko.iikoId), row.id]);
+          } else if (iiko && iiko.error) {
+            console.error('iiko order', iiko.error);
+            await pool.query('UPDATE orders SET iiko_error=$1 WHERE id=$2', [String(iiko.error).slice(0, 300), row.id]);
+          }
+        } catch (ie) { console.error('iiko order', ie?.message); }
+      }
       // Mijozga Telegram xabari (bepul, SMS o'rniga)
       if (tgId) {
         const lines = cleanItems.map(i => `• ${(o.items || []).find(x => x && x.id === i.id)?.title || i.id} ×${i.q}`).join('\n');
