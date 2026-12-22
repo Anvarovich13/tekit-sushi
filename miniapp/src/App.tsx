@@ -20,6 +20,7 @@ const AdminCats = React.lazy(() => import('./screens/admin/AdminCats'))
 const AdminItemForm = React.lazy(() => import('./screens/admin/AdminItemForm'))
 const AdminPromos = React.lazy(() => import('./screens/admin/AdminPromos'))
 const AdminFeedback = React.lazy(() => import('./screens/admin/AdminFeedback'))
+const AdminDelivery = React.lazy(() => import('./screens/admin/AdminDelivery'))
 const AdminCoins = React.lazy(() => import('./screens/admin/AdminCoins'))
 const AdminReviews = React.lazy(() => import('./screens/admin/AdminReviews'))
 const AdminSettings = React.lazy(() => import('./screens/admin/AdminSettings'))
@@ -256,6 +257,7 @@ export default function App() {
         <Route path="/admin/access" element={<AdminShell><AdminAccess /></AdminShell>} />
         <Route path="/admin/promos" element={<AdminShell><AdminPromos /></AdminShell>} />
         <Route path="/admin/fikrlar" element={<AdminShell><AdminFeedback /></AdminShell>} />
+        <Route path="/admin/delivery" element={<AdminShell><AdminDelivery /></AdminShell>} />
         <Route path="/admin/coins" element={<AdminShell><AdminCoins /></AdminShell>} />
         <Route path="/admin/reviews" element={<AdminShell><AdminReviews /></AdminShell>} />
         <Route path="/admin/settings" element={<AdminShell><AdminSettings /></AdminShell>} />

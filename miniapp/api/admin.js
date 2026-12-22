@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { getPool } from './_db.js';import { createDelivery, cancelDelivery } from './_delivery.js';
+import { reorderAbortedTaxi } from './_webhook_delivery.js';
 import { notifyUser } from './_notify.js';
 import { tgUserFrom, cors, failGuard, recordFail, safeEqual, rateLimit } from './_verify.js';
 import { readSession, makeSessionToken, sessionCookieHeader, sessionEnabled } from './_session.js';
@@ -385,6 +386,41 @@ export default async (req, res) => {
         };
         return res.status(200).json({ ok: true, settings: Object.fromEntries(keys.map(k => [k, map[k] ?? null])), payment });
       }
+      if (action === 'delivery_watch') {
+        /* Kuryer topilmadi kuzatuvi: taksi chaqirilgan, lekin holat hali 'new'
+           (hech kim qabul qilmagan). Vaqt delivery_data.taxi_at dan olinadi
+           (yo'q bo'lsa status_at/dispatch_at/created_at zaxira). Chegaralar
+           MILLENNIUM_NO_DRIVER_NOTIFY_MIN / _REORDER_MIN (default 10 / 15). */
+        const r = await P.query(
+          `SELECT id, name, phone, address, total, delivery_external_id, delivery_data,
+                  created_at, dispatch_at, status_at
+             FROM orders
+            WHERE delivery_provider = 'millennium'
+              AND delivery_external_id IS NOT NULL AND delivery_external_id <> ''
+              AND delivery_status = 'new'
+              AND status IN ('confirmed','cooking','delivering')
+              AND created_at > now() - interval '24 hours'
+            ORDER BY COALESCE(status_at, dispatch_at, created_at) ASC LIMIT 50`);
+        const notifyMin = Math.max(0, Number(process.env.MILLENNIUM_NO_DRIVER_NOTIFY_MIN ?? 10));
+        const reorderMin = Math.max(0, Number(process.env.MILLENNIUM_NO_DRIVER_REORDER_MIN ?? 15));
+        const nowMs = Date.now();
+        const pending = r.rows.map((o) => {
+          const d = (o.delivery_data && typeof o.delivery_data === 'object') ? o.delivery_data : {};
+          const t = d.taxi_at ? new Date(d.taxi_at) : new Date(o.status_at || o.dispatch_at || o.created_at);
+          const ok = !isNaN(t.getTime());
+          const ageMin = ok ? Math.max(0, Math.round((nowMs - t.getTime()) / 60000)) : 0;
+          return {
+            id: o.id, name: o.name, phone: o.phone, address: o.address, total: o.total,
+            external_id: o.delivery_external_id,
+            taxi_at: ok ? t.toISOString() : null,
+            age_min: ageMin,
+            reorders: Number(d.reorders || 0),
+            notified: !!d.no_driver_notified_at,
+            auto_in_min: reorderMin > 0 ? Math.max(0, reorderMin - ageMin) : null,
+          };
+        });
+        return res.status(200).json({ ok: true, pending, notify_min: notifyMin, reorder_min: reorderMin });
+      }
       if (action === 'promos') {
         const r = await P.query(`SELECT code, percent, active FROM promos ORDER BY code`);
         return res.status(200).json({ ok: true, promos: r.rows });
@@ -534,6 +570,25 @@ export default async (req, res) => {
       }
 
       // ---- menu item ----
+      // ---- kuryer kuzatuvi: admin paneldan qo'lda qayta chaqirish ----
+      if (act === 'delivery_reorder') {
+        const id = Number(b.id);
+        if (!id) return res.status(400).json({ ok: false, error: 'id' });
+        const r0 = await P.query(
+          'SELECT id, status, delivery_status, delivery_provider, delivery_data FROM orders WHERE id = $1', [id]);
+        const row = r0.rows[0];
+        if (!row) return res.status(404).json({ ok: false, error: 'Buyurtma topilmadi' });
+        if (String(row.delivery_provider || '') !== 'millennium' ||
+            String(row.delivery_status || '') !== 'new' ||
+            !['confirmed', 'cooking', 'delivering'].includes(String(row.status || ''))) {
+          return res.status(400).json({ ok: false, error: 'Buyurtma kuryer kutish holatida emas' });
+        }
+        /* cause='no_driver': xabarlar "kuryer topilmadi" shaklida ketadi.
+           Race-qo'riq va reorders limiti reorderAbortedTaxi ichida. */
+        const r = await reorderAbortedTaxi(P, row,
+          { state_kind: 'manual_reorder', source: 'admin_panel' }, 'no_driver');
+        return res.status(200).json({ ok: true, ...r });
+      }
       if (act === 'menu_toggle') {
         const id = str(b.id, 40);
         const r = await P.query('UPDATE menu_items SET active = NOT active, hidden_by_admin = active WHERE id = $1 RETURNING id, active', [id]);

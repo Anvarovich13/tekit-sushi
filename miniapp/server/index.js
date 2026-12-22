@@ -18,7 +18,7 @@ import { fileURLToPath } from 'url';
 import { recordReviewClick } from '../api/_reviews.js';
 import { getPool } from '../api/_db.js';
 import { createDelivery, addrNoteFrom } from '../api/_delivery.js';
-import { pollDeliveryStates } from '../api/_delivery_poll.js';
+import { pollDeliveryStates, noDriverWatchdog } from '../api/_delivery_poll.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const apiDir = path.join(__dirname, '..', 'api');
@@ -141,8 +141,12 @@ setInterval(async () => {
           o.addr_note = addrNoteFrom(o.addr_details);
           const d = await createDelivery(o);
           if (d.external_id) {
-            await getPool().query('UPDATE orders SET delivery_external_id=$1, delivery_status=$2 WHERE id=$3',
-              [String(d.external_id), d.status, o.id]);
+            /* taxi_at: kuryer kuzatuvi (no-driver watchdog) shu vaqtdan hisoblaydi. */
+            await getPool().query(
+              `UPDATE orders SET delivery_external_id=$1, delivery_status=$2, status_at=now(),
+                      delivery_data = COALESCE(delivery_data,'{}'::jsonb) || $3::jsonb
+                 WHERE id=$4`,
+              [String(d.external_id), d.status, JSON.stringify({ taxi_at: new Date().toISOString() }), o.id]);
           } else {
             await getPool().query('UPDATE orders SET taxi_attempts = taxi_attempts + 1 WHERE id=$1', [o.id]);
             console.error('taxi dispatch', o.id, d.status, d.raw ? JSON.stringify(d.raw).slice(0, 300) : '');
@@ -176,6 +180,10 @@ setInterval(async () => {
       const r = await pollDeliveryStates();
       const hits = (r.out || []).filter((x) => x.delivery);
       if (hits.length) console.log('delivery state poll:', JSON.stringify(hits));
+      /* Kuryer topilmadi kuzatuvi: 10 daq — adminga xabar, 15 daq — avtomatik qayta chaqirish. */
+      const w = await noDriverWatchdog();
+      const wh = (w?.out || []).filter((x) => x.action);
+      if (wh.length) console.log('no-driver watchdog:', JSON.stringify(wh));
     }
   } catch (e) {
     console.error('delivery state poll:', e?.message || e);

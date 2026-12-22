@@ -68,11 +68,19 @@ export async function applyMillenniumState(pool, row, mapped, payload) {
   if (mapped.order === 'cancelled' && ACTIV.includes(String(row.status || ''))) {
     return reorderAbortedTaxi(pool, row, payload);
   }
+  /* delivery_data yangi payload bilan to'liq almashtirilmaydi: oldingi bayroqlar
+     (reorders hisoblagichi, taxi_at, no_driver_notified_at) yo'qolmasligi kerak —
+     payload ustuvor qilib birlashtiriladi. Holat o'zgarmagan takroriy webhookda
+     status_at yangilanmaydi, aks holda "kuryer topilmadi" kuzatuvi vaqti surilib
+     ketadi va hech qachon 10/15 daqiqaga yetmaydi. */
+  const prevData = (row.delivery_data && typeof row.delivery_data === 'object') ? row.delivery_data : {};
+  const sameState = mapped.delivery === String(row.delivery_status || '') &&
+    (mapped.order == null || mapped.order === String(row.status || ''));
   await pool.query(
     `UPDATE orders SET delivery_status = $2, status = COALESCE($3, status),
-            status_at = now(), delivery_data = $4::jsonb
+            status_at = ${sameState ? 'status_at' : 'now()'}, delivery_data = $4::jsonb
        WHERE id = $1`,
-    [row.id, mapped.delivery, mapped.order, JSON.stringify(payload || {})]);
+    [row.id, mapped.delivery, mapped.order, JSON.stringify({ ...prevData, ...(payload || {}) })]);
   try {
     const u = (await pool.query('SELECT tg_user_id FROM orders WHERE id = $1', [row.id])).rows[0];
     const msgs = {
@@ -94,7 +102,11 @@ export async function applyMillenniumState(pool, row, mapped, payload) {
    Racemizlash: 'cancelled' holati SHARTLI UPDATE bilan "egallanadi" (delivery_status
    hozirgi qiymatida bo'lsa yoziladi) — webhook va poller bir vaqtda kelsa, faqat
    bittasi qayta chaqiradi, ikkinchisi rowCount=0 oladi va jim qaytadi. */
-async function reorderAbortedTaxi(pool, row, payload) {
+/* cause='aborted' — Millennium o'zi bekor qildi; cause='no_driver' — kuryer
+   topilmadi kuzatuvi (noDriverWatchdog) yoki admin paneldan qo'lda qayta chaqirish.
+   Xabar matnlari sababga qarab farq qiladi, mantiq bir xil. */
+export async function reorderAbortedTaxi(pool, row, payload, cause = 'aborted') {
+  const isNoDriver = cause !== 'aborted';
   const prevData = (row.delivery_data && typeof row.delivery_data === 'object') ? row.delivery_data : {};
   const n = Number(prevData.reorders || 0);
   const max = Math.max(1, Number(process.env.MILLENNIUM_MAX_REORDERS || 3));
@@ -112,7 +124,9 @@ async function reorderAbortedTaxi(pool, row, payload) {
       if (u?.tg_user_id) void notifyUser(u.tg_user_id, `Buyurtma #${row.id} bekor qilindi.`).catch(() => {});
     } catch (ne) { console.error('delivery notify', ne?.message); }
     try { void onOrderCancelled(pool, row.id).catch((ce) => console.error('order lifecycle', ce?.message)); } catch {}
-    void notifyAdmin(`\u{1F6AB} Buyurtma #${row.id}: taksi aborted, qayta chaqirib bo'lmadi (${reason}) — buyurtma bekor qilindi.`).catch(() => {});
+    void notifyAdmin(isNoDriver
+      ? `\u23F0 Buyurtma #${row.id}: kuryer vaqtida topilmadi, qayta chaqirib bo'lmadi (${reason}) — buyurtma bekor qilindi.`
+      : `\u{1F6AB} Buyurtma #${row.id}: taksi aborted, qayta chaqirib bo'lmadi (${reason}) — buyurtma bekor qilindi.`).catch(() => {});
     return { ok: true, cancelled: true, reason };
   };
 
@@ -140,9 +154,12 @@ async function reorderAbortedTaxi(pool, row, payload) {
           WHERE id = $1`,
         [row.id, r.external_id, JSON.stringify({ ...prevData, ...abortStamp, reorders: n + 1, new_taxi_id: r.external_id })]);
       /* Mijoz: bekor qilindi xabari o'rniga "kuryer almashdi" degan yengil xabar ketadi. */
-      if (full.tg_user_id) void notifyUser(full.tg_user_id,
-        `<b>Buyurtma #${row.id}</b>: kuryer almashdi \u{1F697}\nYangi taksi chaqirildi, kuryer tez orada yo'lda bo'ladi.`).catch(() => {});
-      void notifyAdmin(`\u{1F697} Buyurtma #${row.id}: taksi aborted — yangi taksi chaqirildi (Millennium #${r.external_id}), ${n + 1}/${max} urinish.`).catch(() => {});
+      if (full.tg_user_id) void notifyUser(full.tg_user_id, isNoDriver
+        ? `<b>Buyurtma #${row.id}</b>: kuryer kechikdi \u23F0\nYangi taksi chaqirildi, kuryer tez orada yo'lda bo'ladi.`
+        : `<b>Buyurtma #${row.id}</b>: kuryer almashdi \u{1F697}\nYangi taksi chaqirildi, kuryer tez orada yo'lda bo'ladi.`).catch(() => {});
+      void notifyAdmin(isNoDriver
+        ? `\u23F0 Buyurtma #${row.id}: kuryer topilmadi — yangi taksi chaqirildi (Millennium #${r.external_id}), ${n + 1}/${max} urinish.`
+        : `\u{1F697} Buyurtma #${row.id}: taksi aborted — yangi taksi chaqirildi (Millennium #${r.external_id}), ${n + 1}/${max} urinish.`).catch(() => {});
       return { ok: true, reordered: true, external_id: r.external_id, attempt: n + 1 };
     }
     /* TM javobi dispatched bo'lmadi (error/unconfigured) — bekor yo'liga o'tamiz. */
