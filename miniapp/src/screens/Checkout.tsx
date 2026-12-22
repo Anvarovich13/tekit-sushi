@@ -171,7 +171,12 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
   React.useEffect(() => {
     if (obTried.current) return
     obTried.current = true
-    custMe().then((c) => { if (!c) openOb() }).catch(() => {})
+    custMe().then((c) => {
+      /* Ro'yxatdan o'tgan mijoz (profilida telefon saqlangan) onboarding
+         oynasini ko'rmaydi: checkout darhol ochiladi. Faqat yangi
+         mijozga (profil bo'sh) oyna ko'rsatiladi. */
+      if (!c && !user?.phone) openOb()
+    }).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
