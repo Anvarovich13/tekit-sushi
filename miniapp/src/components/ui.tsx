@@ -961,6 +961,7 @@ export const ProductCard = React.memo(function ProductCard({ p, i = 0 }: { p: Pr
 export function Sheet({ open, onClose, title, children, foot }: {
   open: boolean; onClose: () => void; title: string; children: React.ReactNode; foot?: React.ReactNode
 }) {
+  const { t } = useStore() // a11y: yopish tugmasi nomi tilga mos bo'lishi kerak
   useEffect(() => {
     if (!open) return
     const unlock = lockPageScroll()
@@ -1045,7 +1046,7 @@ export function Sheet({ open, onClose, title, children, foot }: {
           </div>
           <div className="flex items-center justify-between px-5 pt-1.5 pb-1 lg:pt-4">
             <h3 className="text-[18px] font-extrabold">{title}</h3>
-            <button onClick={onClose} className="press w-8 h-8 rounded-full bg-navy-soft grid place-items-center text-[var(--mut2)]"><IcX /></button>
+            <button onClick={onClose} aria-label={t.closeX} className="press w-8 h-8 rounded-full bg-navy-soft grid place-items-center text-[var(--mut2)]"><IcX /></button>
           </div>
         </div>
         <div className="overflow-y-auto no-scrollbar px-5 py-3 flex-1 overscroll-contain">{children}</div>

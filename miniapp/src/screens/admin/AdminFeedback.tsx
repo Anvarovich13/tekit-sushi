@@ -62,7 +62,7 @@ function Body() {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-[15px] font-extrabold">#{f.order_id}</span>
-                  <span className="text-[13px] font-extrabold text-amber-500 shrink-0" aria-label={`${f.rating}/5`}>{stars(f.rating)}</span>
+                  <span role="img" aria-label={`${f.rating}/5`} className="text-[13px] font-extrabold text-amber-500 shrink-0">{stars(f.rating)}</span>
                 </div>
                 <span className="text-[11px] font-semibold text-[var(--mut2)] whitespace-nowrap">{new Date(f.created_at).toLocaleDateString()}</span>
               </div>

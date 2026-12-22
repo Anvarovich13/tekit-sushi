@@ -163,7 +163,7 @@ type Quote = { loading: boolean; fee: number | null; free: boolean; coverage: st
  * ko'rinish 2 qadamli modallarga, vertikal ro'yxat 3 qadamli onboardingga. */
 function StepTrail({ steps, current }: { steps: string[]; current: number }) {
   return (
-    <div className="flex items-center mb-3.5" aria-label="steps">
+    <div role="group" aria-label="steps" className="flex items-center mb-3.5">
       {steps.map((s, i) => (
         <React.Fragment key={i}>
           {i > 0 && (

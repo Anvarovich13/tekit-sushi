@@ -131,7 +131,7 @@ export default function Profile({ variant = 'page' }: { variant?: 'page' | 'pane
               </div>
             </div>
             {/* 20 000 coin chegarasiga progress: faqat balans yetmasa mazmunli */}
-            {!coins.can_spend && (<div className="mt-3 h-2 rounded-full bg-navy-line overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct * 100)}>
+            {!coins.can_spend && (<div className="mt-3 h-2 rounded-full bg-navy-line overflow-hidden" role="progressbar" aria-label={t.coinsTitle} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct * 100)}>
               <div className="h-full rounded-full bg-[var(--btn)] transition-[width] duration-500" style={{ width: `${Math.round(pct * 100)}%` }} />
             </div>) }
             <div className={(coins.can_spend ? 'mt-3' : 'mt-1.5') + ' text-[12px] font-bold text-[var(--ink2)]'}>

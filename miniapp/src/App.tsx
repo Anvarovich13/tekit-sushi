@@ -229,7 +229,8 @@ export default function App() {
 
   return (
     <>
-      <div className={wide ? 'lg:max-w-[1240px] lg:mx-auto' : undefined}>
+      {/* A11y: sahifa mazmuni bitta <main> landmark ichida (PageSpeed: "no main landmark") */}
+      <main className={wide ? 'lg:max-w-[1240px] lg:mx-auto' : undefined}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/cat/:cat" element={<Cat />} />
@@ -256,7 +257,7 @@ export default function App() {
         <Route path="/review" element={<Review />} />
         <Route path="/review_telegram" element={<TgReviewRedirect />} />
       </Routes>
-      </div>
+      </main>
       {!isAdmin && booting && <LoadingScreen />}
       <OfflineBanner />
       <OrdersPoll />
