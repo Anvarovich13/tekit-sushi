@@ -59,26 +59,41 @@ async function tmCall(method, params = {}, opts = {}) {
      change_order_state esa aksincha: JSON tana paramlarni o'qimaydi (code 8
      "Missing parameter order_id"), faqat application/x-www-form-urlencoded +
      "new_state" nomini o'qiydi (help.taximaster.ru TM_API bo'limidagi misol shakli). */
+  /* GET shakli (docs: help.taximaster.ru TM_API bo'limi, get_order_state kabi
+     GET so'rovlar parametrlarni URI'da yuboradi, Signature = MD5(query+key)).
+     Live test 2026-12-22 (app container): get_order_state aynan shu shaklda
+     code 0 qaytardi. POST JSON shakli create/calc uchun qoladi. */
   let bodyString;
   let contentType;
-  if (opts.form) {
+  let httpMethod = 'POST';
+  let sigSource;
+  if (opts.get) {
+    httpMethod = 'GET';
+    sigSource = new URLSearchParams(params).toString();
+  } else if (opts.form) {
     bodyString = new URLSearchParams(params).toString();
     contentType = 'application/x-www-form-urlencoded';
+    sigSource = bodyString;
   } else {
     bodyString = JSON.stringify(params);
     contentType = 'application/json';
+    sigSource = bodyString;
   }
   const headers = {
-    Signature: crypto.createHash('md5').update(`${bodyString}${key}`).digest('hex'),
-    'Content-Type': contentType,
+    Signature: crypto.createHash('md5').update(`${sigSource}${key}`).digest('hex'),
   };
+  if (contentType) headers['Content-Type'] = contentType;
   const uid = (process.env.MILLENNIUM_USER_ID || '').trim();
   if (uid) headers['X-User-Id'] = uid;
   const url = new URL(`${base}/common_api/1.0/${method}`);
+  /* GET shaklda parametr URI query sifatida yuboriladi (docs: .../get_order_state?order_id=...)
+     va Signature aynan shu query ustida hisoblanadi. Tuzatish 2026-12-22: oldin parametr
+     URI'ga qo'shilmagan edi (bo'sh so'rov -> TM code 4), endi url.search orqali yuboriladi. */
+  if (opts.get && sigSource) url.search = sigSource;
   try {
     const raw = await new Promise((resolve, reject) => {
       const req = https.request(url, {
-        method: 'POST',
+        method: httpMethod,
         headers,
         rejectUnauthorized: process.env.MILLENNIUM_ALLOW_BAD_TLS !== '1',
         timeout: TM_TIMEOUT,
@@ -89,7 +104,7 @@ async function tmCall(method, params = {}, opts = {}) {
       });
       req.on('timeout', () => req.destroy(new Error('timeout')));
       req.on('error', reject);
-      req.end(bodyString);
+      req.end(bodyString ?? undefined);
     });
     const j = JSON.parse(raw || '{}');
     return { ok: Number(j.code ?? -1) === 0, body: j };
@@ -97,6 +112,19 @@ async function tmCall(method, params = {}, opts = {}) {
     console.error('tm api', method, e?.message);
     return { ok: false, body: {} };
   }
+}
+
+/* Buyurtma holatini olish (docs: TM_API -> get_order_state, GET, order_id
+   majburiy; maxsus kodlar: 100 buyurtma topilmadi, 14 bu API user uchun
+   metod berilmagan). Qaytadi: { ok, code, state } — state ichida
+   state_id, state_kind, finish_time va boshqalar. Docs'dagi state_kind
+   qiymatlari: new_order, driver_assigned, car_at_place, client_inside,
+   finished (kuryer yetkazdi — "I have delivered"), aborted (bekor). */
+export async function getDeliveryState(tmOrderId) {
+  const r = await tmCall('get_order_state', { order_id: String(tmOrderId) }, { get: true });
+  const data = r.body && r.body.data;
+  if (!r.ok || !data) return { ok: false, code: (r.body && r.body.code) != null ? r.body.code : null, state: null };
+  return { ok: true, code: 0, state: data };
 }
 
 // Filial pickup nuqtalari (kuryer olib ketadigan joy: manzil matni + kordinata)

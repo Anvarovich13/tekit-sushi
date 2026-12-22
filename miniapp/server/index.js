@@ -18,6 +18,7 @@ import { fileURLToPath } from 'url';
 import { recordReviewClick } from '../api/_reviews.js';
 import { getPool } from '../api/_db.js';
 import { createDelivery, addrNoteFrom } from '../api/_delivery.js';
+import { pollDeliveryStates } from '../api/_delivery_poll.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const apiDir = path.join(__dirname, '..', 'api');
@@ -156,6 +157,30 @@ setInterval(async () => {
     console.error('taxi poll:', e?.message || e);
   } finally {
     taxiBusy = false;
+  }
+}, TAXI_POLL_MS);
+
+// Millennium buyurtma holati pollingi. Docs'da (help.taximaster.ru, TM_API)
+// CommonAPI webhook/callback yo'q — holatni bilishning yagona hujjatlashtirilgan
+// yo'li get_order_state'ni takrorlash (live test 2026-12-22: bu API user uchun
+// code 0). Kuryer "yetkazdim" deganda state_kind 'finished' bo'ladi — shunda
+// buyurtma 'done'ga o'tadi va mijozga yetkazildi xabari ketadi (onOrderDone).
+// 30 soniyada bir marta, faol buyurtmalargina; webhook zaxira sifatida qoladi.
+let stateBusy = false;
+setInterval(async () => {
+  if (stateBusy) return;
+  stateBusy = true;
+  try {
+    const provider = (process.env.DELIVERY_PROVIDER || 'own').trim().toLowerCase();
+    if (provider === 'millennium') {
+      const r = await pollDeliveryStates();
+      const hits = (r.out || []).filter((x) => x.delivery);
+      if (hits.length) console.log('delivery state poll:', JSON.stringify(hits));
+    }
+  } catch (e) {
+    console.error('delivery state poll:', e?.message || e);
+  } finally {
+    stateBusy = false;
   }
 }, TAXI_POLL_MS);
 

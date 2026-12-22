@@ -1,6 +1,7 @@
 import { getPool } from './_db.js';
 import { cors } from './_verify.js';
 import { checkDeliveryWebhookSecret } from './_delivery.js';
+import { notifyUser } from './_notify.js';
 import { onOrderDone, onOrderCancelled, earnOrderCoins } from './_coins.js';
 
 // Millennium (Taxi-Master) holat webhooki.
@@ -30,18 +31,53 @@ function parseLoose(raw) {
 }
 
 // TM state_kind -> bizning delivery_status (+ buyurtma statusi o'zgarishi)
-function mapMillenniumState(kind, stateId) {
+export function mapMillenniumState(kind, stateId) {
   const k = String(kind || '').toLowerCase();
   const has = (...ws) => ws.some((s) => k.includes(s));
   if (has('aborted', 'cancel', 'отмен', 'отказ')) return { delivery: 'cancelled', order: 'cancelled' };
-  if (has('done', 'executed', 'выполнен')) return { delivery: 'done', order: 'done' };
+  /* 'finished' va 'client_inside' — hujjatdagi state_kind qiymatlari
+     (help.taximaster.ru TM_API, get_order_state): finished = bajarildi
+     (kuryer yetkazdi), client_inside = buyurtma kuryer bilan/yo'lda. */
+  if (has('done', 'finished', 'executed', 'выполнен')) return { delivery: 'done', order: 'done' };
   if (has('handed', 'передан', 'расчет')) return { delivery: 'handed', order: null }; // mijozga topshirildi
   if (has('arriv', 'at_place', 'на месте', 'на адресе')) return { delivery: 'at_place', order: 'delivering' };
-  if (has('in_car', 'in car', 'машине', 'delivering', 'пути')) return { delivery: 'delivering', order: 'delivering' };
+  if (has('in_car', 'in car', 'client_inside', 'машине', 'delivering', 'пути')) return { delivery: 'delivering', order: 'delivering' };
   if (has('assign', 'courier', 'принял', 'driver_confirmed')) return { delivery: 'assigned', order: 'delivering' };
   if (has('new', 'created')) return { delivery: 'new', order: null };
   return { delivery: k || (stateId != null ? `state_${stateId}` : null), order: null };
 }
+
+/* Holatni buyurtmaga qo'llash: webhook (_webhook/delivery) va holat pollingi
+   (_delivery_poll.js, get_order_state) ikkalasi ham shu funksiyani ishlatadi —
+   mantiq bir xil qoladi. Qo'riqlar: yakunlangan buyurtmani qayta ochmaymiz;
+   coinlar/fikr-mulohaza bir martalik qo'riq bilan (_coins.js ichida).
+   Mijozga Telegram xabari: admin panel o'tkazmalaridagi kabi matn.
+   'done' xabari onOrderDone ichida yuboriladi (yetkazildi + coin + baholash
+   so'rovi bitta xabarda), shuning uchun bu yerda yana yubormaymiz. */
+export async function applyMillenniumState(pool, row, mapped, payload) {
+  if (TERMINAL.includes(row.status) && mapped.order !== row.status) return { ok: true, already: true };
+  if (TERMINAL.includes(String(row.delivery_status || '')) && !TERMINAL.includes(mapped.delivery)) return { ok: true, already: true };
+  await pool.query(
+    `UPDATE orders SET delivery_status = $2, status = COALESCE($3, status),
+            status_at = now(), delivery_data = $4::jsonb
+       WHERE id = $1`,
+    [row.id, mapped.delivery, mapped.order, JSON.stringify(payload || {})]);
+  try {
+    const u = (await pool.query('SELECT tg_user_id FROM orders WHERE id = $1', [row.id])).rows[0];
+    const msgs = {
+      delivering: `<b>Buyurtma #${row.id} yo\u02bblda</b> \ud83d\ude9a\nKuryer yetib borishiga oz qoldi.`,
+      cancelled: `Buyurtma #${row.id} bekor qilindi.`,
+    };
+    if (u?.tg_user_id && msgs[mapped.order]) void notifyUser(u.tg_user_id, msgs[mapped.order]).catch(() => {});
+  } catch (ne) { console.error('delivery notify', ne?.message); }
+  try {
+    if (mapped.order === 'done') void onOrderDone(pool, row.id).catch((ce) => console.error('order lifecycle', ce?.message));
+    if (mapped.order === 'delivering') void earnOrderCoins(pool, row.id).catch((ce) => console.error('order lifecycle', ce?.message));
+    if (mapped.order === 'cancelled') void onOrderCancelled(pool, row.id).catch((ce) => console.error('order lifecycle', ce?.message));
+  } catch {}
+  return { ok: true, delivery: mapped.delivery, order: mapped.order };
+}
+
 
 const TERMINAL = ['done', 'cancelled'];
 
@@ -70,25 +106,7 @@ export const deliveryHandler = async (req, res) => {
       [extId]);
     if (!q.rows.length) return res.status(404).json({ ok: false, error: 'Buyurtma topilmadi' });
     const row = q.rows[0];
-    // yakunlangan buyurtmani eskirgan callback bilan qayta ochmaymiz
-    if (TERMINAL.includes(row.status) && m.order !== row.status)
-      return res.status(200).json({ ok: true, already: true });
-    if (TERMINAL.includes(String(row.delivery_status || '')) && !TERMINAL.includes(m.delivery))
-      return res.status(200).json({ ok: true, already: true });
-
-    await P.query(
-      `UPDATE orders SET delivery_status = $2, status = COALESCE($3, status),
-              status_at = now(), delivery_data = $4::jsonb
-         WHERE id = $1`,
-      [row.id, m.delivery, m.order, JSON.stringify(b)]);
-    // Coinlar va fikr-mulohaza: coinlar tasdiqlangach qo'shiladi ('delivering'
-    // ham hisobga oladi), done — baholash so'rovi; cancelled — ishlatilgan
-    // coinlar qaytariladi, yig'ilganlari yechiladi (bir martalik qo'riq).
-    try {
-      if (m.order === 'done') void onOrderDone(P, row.id).catch((ce) => console.error('order lifecycle', ce?.message));
-      if (m.order === 'delivering') void earnOrderCoins(P, row.id).catch((ce) => console.error('order lifecycle', ce?.message));
-      if (m.order === 'cancelled') void onOrderCancelled(P, row.id).catch((ce) => console.error('order lifecycle', ce?.message));
-    } catch {}
+    await applyMillenniumState(P, row, m, b);
     return res.status(200).json({ ok: true });
   } catch (e) {
     console.error('delivery webhook', e?.message);
