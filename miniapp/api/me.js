@@ -7,7 +7,7 @@
 // Mijoz autentifikatsiyasi: telefon + SMS OTP; sessiya cookie (brauzer yopilganda tugaydi, yangi sessiyada OTP qayta so'raladi).
 // SMS_PROVIDER=mock + SMS_MOCK_ECHO=1 bo'lgagina kod javobda qaytadi (dev_code) — faqat test uchun.
 import { getPool } from './_db.js';
-import { ensureCoinsSchema, resolveCoinAccount, coinCfg } from './_coins.js';
+import { ensureCoinsSchema, resolveCoinAccount, coinCfg, phoneDigits } from './_coins.js';
 import { tgUserFrom, cors, rateLimit, failGuard, recordFail } from './_verify.js';
 import { sendSms } from './_sms.js';
 import {
@@ -88,22 +88,28 @@ async function handleReviewSubmit(req, res) {
 async function handleFeedbackSubmit(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'method' });
   const u = tgUserFrom(req);
-  if (!u) return res.status(401).json({ ok: false, error: 'auth' });
+  /* Web (OTP cookie) mijoz ham baholay oladi: Telegram imzosi bo'lmasa cookie
+     sessiyadagi telefon qaraladi. Mulkdorlik: Telegram buyurtmasida tg_user_id,
+     web buyurtmasida customer_id (telefon) saqlangan bo'ladi. */
+  const cust = u ? null : readCust(req);
+  if (!u && !cust?.phone) return res.status(401).json({ ok: false, error: 'auth' });
   const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
   const oid = Math.round(Number(b.order_id));
   const rating = Math.round(Number(b.rating));
   const text = String(b.text || '').trim().slice(0, 800) || null;
   if (!Number.isFinite(oid) || oid <= 0) return res.status(400).json({ ok: false, error: 'bad_order' });
   if (!(rating >= 1 && rating <= 5)) return res.status(400).json({ ok: false, error: 'bad_rating' });
-  if (!(await rateLimit(req, `fb-sub:${u.id}`, 10, 3600e3))) return res.status(429).json({ ok: false, error: 'too_many' });
+  if (!(await rateLimit(req, u ? `fb-sub:${u.id}` : `fb-sub:web:${cust.phone}`, 10, 3600e3))) return res.status(429).json({ ok: false, error: 'too_many' });
   const p = getPool(); if (!p) return res.status(503).json({ ok: false, error: 'db_unavailable' });
   try { await ensureCoinsSchema(); } catch (se) { console.error('fb schema', se?.message); }
   try {
-    const own = await p.query('SELECT 1 FROM orders WHERE id = $1 AND tg_user_id = $2', [oid, String(u.id)]);
+    const own = u
+      ? await p.query('SELECT 1 FROM orders WHERE id = $1 AND tg_user_id = $2', [oid, String(u.id)])
+      : await p.query('SELECT 1 FROM orders WHERE id = $1 AND customer_id = $2', [oid, cust.phone]);
     if (!own.rows.length) return res.status(403).json({ ok: false, error: 'not_owner' });
     const ins = await p.query(
       'INSERT INTO feedback (order_id, tg_user_id, rating, comment) VALUES ($1, $2, $3, $4) ON CONFLICT (order_id) DO NOTHING RETURNING id',
-      [oid, u.id, rating, text]);
+      [oid, u ? u.id : phoneDigits(cust.phone), rating, text]);
     return res.status(200).json({ ok: true, already: ins.rows.length === 0 });
   } catch (e) {
     console.error('feedback-submit', e?.message);

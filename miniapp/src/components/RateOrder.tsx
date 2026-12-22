@@ -2,7 +2,7 @@ import React from 'react'
 import { useStore, type MyOrder } from '../lib/store'
 import { IcStar, BigButton } from './ui'
 import Modal from './Modal'
-import { haptic } from '../lib/tg'
+import { haptic, TGA } from '../lib/tg'
 
 /* Buyurtmani ilova ichidan baholash (1-5 yulduzcha + ixtiyoriy izoh).
    Botdagi baholash bilan bir xil `feedback` jadvaliga yoziladi:
@@ -31,7 +31,7 @@ export default function RateModal({ order, onClose }: { order: MyOrder | null; o
     setBusy(true)
     try {
       const r = await fetch('/api/me?type=feedback-submit', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Init-Data': TGA?.initData || '' },
         body: JSON.stringify({ order_id: order.oid, rating, text: text.trim() }),
       })
       const j = await r.json().catch(() => null)

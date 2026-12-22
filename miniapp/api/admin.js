@@ -512,7 +512,7 @@ export default async (req, res) => {
           const earn = Math.max(0, Math.floor(Number(u?.grand_total || 0) * COIN_RATE));
           const coinMsg = earn > 0 ? `\n\n\uD83E\uDE99 Sizga <b>+${earn.toLocaleString('ru-RU')}</b> coin qo\u02bbshildi \u2014 keyingi buyurtmada ishlatasiz!` : '';
           const msgs = {
-            confirmed: `<b>Buyurtma #${id} tasdiqlandi</b> \u2764\uFE0F\nSushichimiz ishga tushdi, taxminan 45-60 daqiqada yetib boradi.${coinMsg}`,
+            confirmed: `<b>Buyurtma #${id} tayyorlanmoqda</b> \u2764\uFE0F\nSushichimiz ishga tushdi, taxminan 45-60 daqiqada yetib boradi.${coinMsg}`,
             delivering: `<b>Buyurtma #${id} yo\u02bblda</b> \ud83d\ude9a\nKuryer yetib borishiga oz qoldi.`,
             /* 'done' xabari onOrderDone ichida yuboriladi: yetkazildi + coin
                qo'shildi + baholash so'rovi bitta xabarda (faqat bir marta). */
