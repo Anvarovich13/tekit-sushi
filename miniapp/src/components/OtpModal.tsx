@@ -14,7 +14,9 @@ export default function OtpModal({ open, onClose, phoneD, name, onVerified }: {
   name?: string
   onVerified: (c: Cust) => void
 }) {
-  const { t } = useStore()
+  /* setCust: tasdiqlash javob kelgach store'dagi mijoz sessiyasi darhol
+     yangilanadi — chaqiruvchi ekranlar (checkout) avtomatik to'ldiriladi. */
+  const { t, setCust } = useStore()
   const [code, setCode] = React.useState('')
   const [wait, setWait] = React.useState(0)
   const [busy, setBusy] = React.useState(false)
@@ -38,7 +40,7 @@ export default function OtpModal({ open, onClose, phoneD, name, onVerified }: {
         if (dead) return
         /* Raqam avval ro'yxatdan o'tgan bo'lsa server OTPsiz sessiya beradi:
            kod oynasi umuman ochilmaydi, darhol "tasdiqlandi" deb hisoblanadi. */
-        if (j.verified && j.customer) { setBusy(false); onVerified(j.customer); return }
+        if (j.verified && j.customer) { setBusy(false); setCust(j.customer); onVerified(j.customer); return }
         setWait(j.wait || 60)
         if (j.dev_code) setDev(j.dev_code)
       } catch { if (!dead) setErr(t.otpFail) }
@@ -52,6 +54,7 @@ export default function OtpModal({ open, onClose, phoneD, name, onVerified }: {
     try {
       const c = await custOtpVerify(phoneD, code, name)
       setCode(''); setDev(''); setBusy(false)
+      setCust(c)
       onVerified(c)
     } catch (e: any) {
       setErr(e?.code === 'wrong_code' || e?.code === 'expired' || e?.code === 'no_code' ? t.otpWrong : t.otpFail)

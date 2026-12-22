@@ -1,11 +1,10 @@
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore, pName, type Branch } from '../lib/store'
-import { API_BASE, custAddresses, custAddressDel, type CustAddr } from '../lib/api'
+import { API_BASE, custAddresses, custAddressDel, custMe, type CustAddr } from '../lib/api'
 import { fmt } from '../lib/money'
 import { haptic, openPayPage, tgInitData, requestLocation } from '../lib/tg'
 import { TopBar, BigButton, IcTruck, IcCheck, IcPin, IcStore, IcChevR, IcCash, IcCard } from '../components/ui'
-import OtpModal from '../components/OtpModal'
 import MapPicker from '../components/MapPicker'
 import { LoadingScreen } from '../components/status'
 import { PickupModal, MapLinksModal, pickupSummary, branchLabel } from '../components/Fulfillment'
@@ -13,7 +12,7 @@ import { PickupModal, MapLinksModal, pickupSummary, branchLabel } from '../compo
 const Line = ({ label, children }: any) => <div><div className="text-[13px] font-bold text-[var(--mut2)] mb-1.5">{label}</div>{children}</div>
 
 export default function Checkout({ variant = 'page', onBack, onDone }: { variant?: 'page' | 'panel'; onBack?: () => void; onDone?: () => void }) {
-  const { t, lang, cart, myOrders, setLang, clearCart, user, saveUser, saveMyOrder, refreshOrders, mode, setMode, deliveryCfg, pickup, ff, cust, setCust, coins, refreshCoins, coinCfg } = useStore()
+  const { t, lang, cart, myOrders, setLang, clearCart, user, saveUser, saveMyOrder, refreshOrders, mode, setMode, deliveryCfg, pickup, ff, cust, coins, refreshCoins, coinCfg, openOb } = useStore()
   const nav = useNavigate()
   const panel = variant === 'panel'
   const sum = cart.filter(l => l.q > 0).reduce((s, l) => s + l.q * l.price, 0)
@@ -160,9 +159,28 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
     setPromoBusy(false)
   }
 
-  const [otpOpen, setOtpOpen] = React.useState(false)
+  /* Birinchi buyurtma oqimi (ega qarori 2026-12-22): yangi mijoz ilovada
+     erkin ko'zdan kechiradi; "buyurtmani davom ettirish" bosilib checkout
+     ochilganda ONBOARDING oynasi chiqadi — ism + telefon, telefon tasdiqlash
+     (eski raqam bo'lsa OTPsiz), so'ng manzil. Yopilganda buyurtma sahifasi
+     avtomatik to'ldiriladi. Bu tekshiruv faqat bir marta (mount) ishlaydi;
+     oynani yopib qo'ysa ham majburlamaymiz — maydonlar bo'sh bo'lsa
+     yuborish tugmasi baribir o'chadi. custMe() to'g'ridan-to'g'ri
+     so'raladi: store'dagi cust boot'da kech kelishi mumkin. */
+  const obTried = React.useRef(false)
+  React.useEffect(() => {
+    if (obTried.current) return
+    obTried.current = true
+    custMe().then((c) => { if (!c) openOb() }).catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   /* Tasdiqlangan mijoz keldi: ism/telefonni oldindan to'ldiramiz */
+  /* Manzil ham onboarding'dan qaytgach avtomatik to'ldiriladi (bo'sh bo'lsa) */
+  React.useEffect(() => {
+    if (cust && !addr.trim() && user?.addr) setAddr(user.addr)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cust, user?.addr])
   React.useEffect(() => {
     if (!cust) return
     setPhoneD(digitsOf(cust.phone))
@@ -172,14 +190,11 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
   const pickOk = !!(pickup && pickup.branch && (pickup.asap || (pickup.date && pickup.time)))
   const valid = name.trim().length > 1 && okPh(phoneD) && !!mode && !outside && (mode === 'pickup' ? pickOk : addr.trim().length > 4)
 
-  async function submit() {
-    /* Telefon hali tasdiqlanmagan: avval SMS kod (bir marta), keyin buyurtma */
-    if (!cust && okPh(phoneD)) {
-      setOtpOpen(true)
-      return
-    }
-    doPlace()
-  }
+  /* Telefon bu yerda ERKIN tahrirlanadi va qayta tekshirilmaydi: mijoz
+     o'z raqamini bir marta onboarding'da tasdiqlaydi, buyurtmani esa boshqa
+     kishi uchun ham berishi mumkin (qabul qilib oluvchi raqami). SMS kod
+     tekshiruvi faqat onboarding oynasida bir marta ishlaydi. */
+  function submit() { doPlace() }
 
   async function doPlace() {
     setBusy(true); setErr('')
@@ -493,14 +508,6 @@ export default function Checkout({ variant = 'page', onBack, onDone }: { variant
       />
       <PickupModal open={pickOpen} onClose={() => setPickOpen(false)} />
 
-      {/* SMS OTP: birinchi buyurtmada telefonni bir marta tasdiqlash */}
-      <OtpModal
-        open={otpOpen}
-        onClose={() => setOtpOpen(false)}
-        phoneD={phone9(phoneD)}
-        name={name.trim()}
-        onVerified={(c) => { setCust(c); haptic('medium'); doPlace() }}
-      />
     </div>
   )
 }
