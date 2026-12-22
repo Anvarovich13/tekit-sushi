@@ -108,40 +108,41 @@ export default function Onboarding() {
   }
 
   return (
-    /* Qatlam tuzilishi: mobilda o'zgarishsiz to'liq ekran. Desktopda (lg+)
-       esa markazda suzuvchi modal oyna: orqa fon qoraytirilib blur qilinadi,
-       oyna barcha qatlamlar (checkout sidebar z-80, modallar) USTIDA
-       ko'rinadi (z-[95]) — buyurtma sahifasi ortida qolib qolmaydi.
-       Fon bosilganda oyna yopilmaydi: yopish faqat mavjud orqaga/yopish
-       boshqaruvi orqali. */
+    /* Qatlam tuzilishi: mobilda o'zgarishsiz to'liq ekran (ko'k fon + oq panel).
+       Desktopda (lg+) katta ko'k fon OLIB TASHLANDI: endi markazda faqat bitta
+       yorug' kartochka — logo, sarlavha/izoh va inputlar bir joyda. Orqada esa
+       faqat qoraytirilgan blur fon qoladi. Oyna barcha qatlamlar (checkout
+       sidebar z-80, modallar) USTIDA ko'rinadi (z-[95]) — buyurtma sahifasi
+       ortida qolib qolmaydi. Fon bosilganda oyna yopilmaydi: yopish faqat
+       mavjud orqaga/yopish boshqaruvi orqali. */
     <div className="fixed inset-0 z-[95]">
       <div className="absolute inset-0 bg-[var(--brand-blue)] lg:bg-black/55 lg:backdrop-blur-md" aria-hidden="true" />
       <div className="absolute inset-0 overflow-y-auto">
-        <div className="tk-ob relative min-h-full flex flex-col bg-[var(--brand-blue)] lg:min-h-0 lg:w-[560px] lg:mx-auto lg:my-[5vh] lg:rounded-[28px] lg:overflow-hidden lg:shadow-[0_40px_120px_rgba(4,10,40,.45)]">
+        <div className="tk-ob relative min-h-full flex flex-col bg-[var(--brand-blue)] lg:min-h-0 lg:w-[440px] lg:mx-auto lg:my-[6vh] lg:bg-[var(--bg)] lg:rounded-[28px] lg:overflow-hidden lg:shadow-[0_40px_120px_rgba(4,10,40,.45)]">
       <div className="min-h-full flex flex-col lg:min-h-0">
-        <div className="px-5 pt-[calc(var(--sat)+22px)] pb-7 text-white lg:max-w-[620px] lg:mx-auto lg:pt-10">
+        <div className="px-5 pt-[calc(var(--sat)+22px)] pb-7 text-white lg:pt-8 lg:pb-1 lg:text-[var(--ink)]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               {/* Webda ko'rinadigan orqaga tugmasi: Telegramda native BackButton bor,
                   ikki marta chiqmasligi uchun ko'rsatmaymiz (MapPicker bilan bir xil qoida). */}
               {!hasNativeBack && (
                 <button onClick={backAction} aria-label="Orqaga"
-                  className="w-11 h-11 rounded-2xl bg-white/15 border border-white/25 grid place-items-center text-white press shrink-0">
+                  className="w-11 h-11 rounded-2xl bg-white/15 border border-white/25 grid place-items-center text-white press shrink-0 lg:bg-[var(--bg2)] lg:border-[var(--line2)] lg:text-[var(--ink)]">
                   <IcChevL s={20} />
                 </button>
               )}
-              <div className="w-12 h-12 rounded-2xl bg-white grid place-items-center shadow-lg"><img src="/logo.png" alt="" className="w-8 h-8" /></div>
+              <div className="w-12 h-12 rounded-2xl bg-white grid place-items-center shadow-lg lg:bg-[var(--bg2)] lg:border lg:border-[var(--line2)] lg:shadow-none"><img src="/logo.png" alt="" className="w-8 h-8" /></div>
             </div>
             <div className="flex gap-1.5">
               {[0, 1].map(i => (
-                <span key={i} className={`w-2 h-2 rounded-full transition-all ${i <= step ? 'bg-white' : 'bg-white/25'}`} />
+                <span key={i} className={`w-2 h-2 rounded-full transition-all ${i <= step ? 'bg-white lg:bg-navy' : 'bg-white/25 lg:bg-navy/20'}`} />
               ))}
             </div>
           </div>
           <h1 className="mt-7 text-[26px] font-extrabold leading-tight">{step === 0 ? t.obHi : t.obLocTitle}</h1>
-          <p className="mt-1.5 text-[13.5px] text-white/70 font-medium">{step === 0 ? t.obSub1 : t.obLocSub}</p>
+          <p className="mt-1.5 text-[13.5px] text-white/70 font-medium lg:text-[var(--mut)]">{step === 0 ? t.obSub1 : t.obLocSub}</p>
         </div>
-        <div className="flex-1 bg-[var(--bg)] rounded-t-[28px] px-5 pt-6 pb-[calc(env(safe-area-inset-bottom)+28px)] lg:flex-none lg:max-w-[520px] lg:mx-auto lg:rounded-[28px] lg:my-10 lg:pb-8 lg:shadow-[0_24px_60px_-24px_rgba(0,0,0,.45)]">
+        <div className="flex-1 bg-[var(--bg)] rounded-t-[28px] px-5 pt-6 pb-[calc(env(safe-area-inset-bottom)+28px)] lg:flex-none lg:px-6 lg:pt-3 lg:pb-8">
           {step === 0 ? (
             <div className="space-y-3.5 anim-up">
               <div>
