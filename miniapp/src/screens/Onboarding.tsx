@@ -1,4 +1,5 @@
 import React from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useStore } from '../lib/store'
 import { lockPageScroll } from '../lib/scrolllock'
 import { API_BASE } from '../lib/api'
@@ -11,6 +12,10 @@ const input = 'w-full bg-[var(--bg2)] border border-navy-line rounded-xl px-3.5 
 
 export default function Onboarding() {
   const { t, user, saveUser, closeOb } = useStore()
+  /* Yopish (orqaga/X) har doim savat sahifasiga qaytaradi, buyurtma sahifasiga emas:
+     onboarding yopilsa checkout maydonlari bo'sh qoladi — foydalanuvchi savatga
+     qaytadi va keyin yana davom etsa oyna qayta chiqadi (egа qarori 2026-12-22). */
+  const nav = useNavigate()
   const u = tgUser()
   const first = !user
   const [step, setStep] = React.useState(0)
@@ -42,6 +47,7 @@ export default function Onboarding() {
     if (confirmOpen) { setConfirmOpen(false); return }
     if (step === 1) { setStep(0); return }
     closeOb()
+    nav('/cart')
   }
   /* Telegramning native BackButton stekiga yozilamiz: onboarding ochiq turganda
      "orqaga" aynan shu oynani boshqaradi. */
@@ -157,7 +163,8 @@ export default function Onboarding() {
                 className={`w-full py-3.5 rounded-2xl text-[14.5px] font-extrabold press transition-all ${valid1 ? 'bg-navy text-white shadow-[0_8px_20px_-6px_rgba(15,30,154,.45)]' : 'bg-[var(--bg2)] text-[var(--mut3)] border border-navy-line'}`}>
                 {t.obNext}
               </button>
-              <button onClick={() => commit('')} className="w-full py-3 text-[13px] font-bold text-[var(--mut)] press">{t.obSkip}</button>
+              {/* "Keyinroq" tugmasi olib tashlandi (egа qarori 2026-12-22):
+               ism va raqamni hozir kiritish majburiy, o'tkazib yuborish yo'q. */}
             </div>
           ) : (
             <div className="space-y-3.5 anim-up">
@@ -188,7 +195,6 @@ export default function Onboarding() {
                 className={`w-full py-3.5 rounded-2xl text-[14.5px] font-extrabold press transition-all ${addr.trim().length >= 5 ? 'bg-navy text-white shadow-[0_8px_20px_-6px_rgba(15,30,154,.45)]' : 'bg-[var(--bg2)] text-[var(--mut3)] border border-navy-line'}`}>
                 {t.obDone}
               </button>
-              <button onClick={() => commit('')} className="w-full py-3 text-[13px] font-bold text-[var(--mut)] press">{t.obSkip}</button>
             </div>
           )}
         </div>
