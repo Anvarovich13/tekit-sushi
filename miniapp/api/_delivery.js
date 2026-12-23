@@ -250,6 +250,11 @@ export function taxiErrorText(d) {
   const parts = [];
   if (b.code != null && Number(b.code) !== 0) parts.push(`kod ${b.code}`);
   if (b.descr && Number(b.code) !== 0) parts.push(String(b.descr));
+  /* Kod 8/9: TM noto'g'ri parametr nomini data ichida qaytaradi */
+  if (Number(b.code) !== 0 && b.data != null) {
+    const extra = typeof b.data === 'string' ? b.data : JSON.stringify(b.data);
+    if (extra && extra !== '{}' && extra !== '[]' && extra !== '""') parts.push(extra);
+  }
   if (d?.error) parts.push(String(d.error));
   return (parts.join(': ') || 'Millennium sababini aytmadi').slice(0, 300);
 }
