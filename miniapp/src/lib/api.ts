@@ -144,9 +144,22 @@ export async function custOtpVerify(phoneD: string, code: string, name?: string)
     body: JSON.stringify({ phone: phoneD, code, name }),
   })
   const j = await r.json().catch(() => ({} as any))
-  if (!r.ok || !j.ok) throw Object.assign(new Error(j?.error || 'fail'), { code: j?.error })
+  if (!r.ok || !j.ok) throw Object.assign(new Error(j?.error || 'fail'), { code: j?.error, retry: j?.retry })
   return j.customer as Cust
 }
+
+/* SMS kod xatosi: chegaraga yetilganda qancha kutish kerakligi ham aytiladi. */
+export function otpErrText(t: Record<string, any>, e: any): string {
+  const c = e?.code
+  if (c === 'wrong_code') return t.otpWrong
+  if (c === 'expired' || c === 'no_code') return t.otpExpired
+  if (c !== 'too_many' && c !== 'too_many_fail' && c !== 'too_many_numbers') return t.otpFail
+  const min = Math.max(1, Math.ceil((Number(e?.retry) || 3600) / 60))
+  const left = min < 60 ? t.durMin.replace('{n}', String(min)) : t.durHour.replace('{n}', String(Math.ceil(min / 60)))
+  return (c === 'too_many_numbers' ? t.otpNumbers : t.otpLimit).replace('{x}', left)
+}
+/* 119 -> "1:59" */
+export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 // QR sharh (reviews)
 export async function checkReviewCode(code: string): Promise<{ found: boolean; once: boolean; used: boolean }> {

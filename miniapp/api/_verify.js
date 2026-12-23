@@ -109,11 +109,11 @@ async function bump(key, windowMs) {
                       THEN rate_limits.count + 1 ELSE 1 END,
          window_start = CASE WHEN rate_limits.window_start > now() - make_interval(secs => $2::double precision)
                       THEN rate_limits.window_start ELSE now() END
-       RETURNING count`,
+       RETURNING count, extract(epoch FROM now() - window_start)::int AS age`,
       [key, windowMs / 1000]);
     // eskirgan qatorlarni ba'zan tozalaymiz (jadval kichik qoladi)
     if (Math.random() < 0.02) p.query(`DELETE FROM rate_limits WHERE window_start < now() - interval '1 day'`).catch(() => {});
-    return { count: r.rows[0]?.count ?? 1 };
+    return { count: r.rows[0]?.count ?? 1, age: r.rows[0]?.age ?? 0 };
   } catch (e) {
     console.error('rate limit db', e?.message);
     return null;
@@ -151,6 +151,13 @@ export async function rateLimitKey(key, max, windowMs) {
   return res.count <= max;
 }
 
+// Xuddi rateLimitKey, lekin qancha kutish kerakligini ham aytadi (sekund).
+export async function limitKey(key, max, windowMs) {
+  const res = await bump(key, windowMs);
+  const count = res ? res.count : memBump(memHits, key, windowMs).length;
+  return { ok: count <= max, count, retry: Math.max(60, Math.ceil(windowMs / 1000) - (res?.age || 0)) };
+}
+
 // true = bloklangan (oynada kamida max marta xato bo'lgan)
 export async function failGuard(req, key, max = 8, windowMs = 15 * 60 * 1000) {
   const k = keyOf(req, key);
@@ -169,11 +176,11 @@ export async function failGuard(req, key, max = 8, windowMs = 15 * 60 * 1000) {
 }
 
 // Xatoni qayd etadi (DB yetsa bazada, aks holda xotirada)
-export async function recordFail(req, key) {
+export async function recordFail(req, key, windowMs = 15 * 60 * 1000) {
   const k = keyOf(req, key);
-  const res = await bump(k, 15 * 60 * 1000);
+  const res = await bump(k, windowMs);
   if (res != null) return;
-  memBump(memFails, k, 15 * 60 * 1000); // zaxira
+  memBump(memFails, k, windowMs); // zaxira
 }
 
 function originOf(u) { try { return new URL(u).origin; } catch { return ''; } }

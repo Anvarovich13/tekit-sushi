@@ -1,6 +1,19 @@
 // SMS adapter: SMS_PROVIDER = mock | eskiz
 // Eskiz: shartnoma bitgach ESKIZ_EMAIL + ESKIZ_PASSWORD env qo'yiladi, token avtomatik olinadi.
 // Eskiz talabi: mobile_phone = 998XXXXXXXXX (12 raqam), from = tasdiqlangan sender nomi.
+import { limitKey } from './_verify.js';
+import { notifyAdmin } from './_notify.js';
+
+/* Balans himoyasi: butun ilova bo'yicha sutkalik SMS chegarasi. */
+const DAILY_MAX = Math.max(1, Number(process.env.SMS_DAILY_MAX) || 300);
+async function dailyCapReached() {
+  const l = await limitKey('sms-all-day', DAILY_MAX, 86400e3);
+  if (l.count === DAILY_MAX + 1) {
+    void notifyAdmin(`\u26A0\uFE0F Kunlik SMS chegarasi (${DAILY_MAX}) tugadi. Yangi kodlar ${Math.ceil(l.retry / 3600)} soatdan keyin yuboriladi. Kimdir SMS'ni suiiste'mol qilayotgan bo'lishi mumkin. Chegara: SMS_DAILY_MAX.`).catch(() => {});
+  }
+  return !l.ok;
+}
+
 let eskizToken = null;
 let eskizTokenAt = 0;
 const TOKEN_TTL_MS = 25 * 24 * 3600 * 1000; // token 30 kun yashaydi, 25 kundan keyin yangilaymiz
@@ -43,6 +56,7 @@ async function eskizSend(token, to, text) {
 
 export async function sendSms(phone, text) {
   const provider = (process.env.SMS_PROVIDER || 'mock').trim().toLowerCase();
+  if (await dailyCapReached()) return { provider, sent: false, reason: 'daily_cap' };
   if (provider === 'mock' || !provider) {
     console.log('[sms mock]', phone, text);
     return { provider: 'mock', sent: true };

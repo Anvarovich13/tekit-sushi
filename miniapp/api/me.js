@@ -8,16 +8,18 @@
 // SMS_PROVIDER=mock + SMS_MOCK_ECHO=1 bo'lgagina kod javobda qaytadi (dev_code) — faqat test uchun.
 import { getPool } from './_db.js';
 import { ensureCoinsSchema, resolveCoinAccount, coinCfg, phoneDigits } from './_coins.js';
-import { tgUserFrom, cors, rateLimit, rateLimitKey, failGuard, recordFail } from './_verify.js';
+import { tgUserFrom, cors, rateLimit, limitKey, clientIp, failGuard, recordFail } from './_verify.js';
 import { sendSms } from './_sms.js';
 import {
   normPhone, custEnabled, makeCustToken, readCust, custCookieHeader, custClearHeader,
-  otpHash, genOtp, ensureCustomerTables,
+  otpHash, genOtp, ensureCustomerTables, readDevice, newDeviceHeader,
 } from './_customer.js';
 import { ensureReviewTables, recordReviewClick } from './_reviews.js';
 
 const CODE_TTL = 3 * 60;        // kod 3 daqiqa yashaydi
-const RESEND_COOLDOWN = 60;     // qayta yuborish oralig'i, sekund
+const RESEND_WAITS = [60, 120, 300, 600]; // qayta yuborish oralig'i, sekund (har safar uzayadi)
+const resendWait = (n) => RESEND_WAITS[Math.min(Math.max(n, 1), RESEND_WAITS.length) - 1];
+const MAX_NUMBERS = 3;          // bitta brauzer sutkada nechta har xil raqamga kod so'ray oladi
 const MAX_VERIFY_ATTEMPTS = 5;  // bitta kodga urinishlar
 /* Eskiz faqat kabinetda TASDIQLANGAN shablonga harfma-harf mos matnni yuboradi.
    Tasdiqlangan shablon (#105809): "Tekit Sushi saytida ro'yxatdan o'tish uchun tasdiqlash kodi: #code#".
@@ -124,6 +126,7 @@ async function handleFeedbackSubmit(req, res) {
 /* Mijoz autentifikatsiyasi (web: telefon + OTP, cookie session) */
 async function handleCustomer(req, res, type) {
   if (type === 'customer') {
+    if (!readDevice(req)) res.append('Set-Cookie', newDeviceHeader());
     const c = readCust(req);
     if (!c) return res.status(200).json({ ok: true, customer: null });
     const p = getPool();
@@ -132,7 +135,7 @@ async function handleCustomer(req, res, type) {
         const r = await p.query('SELECT name FROM customers WHERE phone = $1', [c.phone]);
         if (!r.rows[0]) {
           /* Hisob o'chirilgan (masalan, botda /delete): sessiyani tugatamiz */
-          res.setHeader('Set-Cookie', custClearHeader());
+          res.append('Set-Cookie', custClearHeader());
           return res.status(200).json({ ok: true, customer: null });
         }
         await p.query('UPDATE customers SET last_seen_at = now() WHERE phone = $1', [c.phone]);
@@ -195,32 +198,61 @@ async function handleCustomer(req, res, type) {
         return res.status(200).json({ ok: true, verified: true, customer: { phone, name: row.name || null } });
       }
     } catch (ke) { console.error('otp known', ke?.message); /* oddiy kod oqimiga o'tamiz */ }
-    /* Spimga qarshi: har bir yo'nalish o'z chegarasi bilan. Hujumchi brauzerda
-       raqamni almashtirib SMS yig'ishi mumkinligi uchun IP limiti birinchi
-       tekshiriladi va soatlik (12) + kunlik (40) ikkala oynada hisoblanadi;
-       bir xil raqamga esa soatiga 4 va sutkada 8 SMS (qaysi IP'dan bo'lmasin). Shu tartibda IP bloki
-       raqamning oqilona limitini yemaydi. */
-    if (!(await rateLimit(req, `otp-req-ip:${ipOf(req)}`, 12, 3600e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 3600 });
-    if (!(await rateLimit(req, `otp-req-ip-day:${ipOf(req)}`, 40, 86400e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 86400 });
-    if (!(await rateLimitKey(`otp-req:${phone}`, 4, 3600e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 3600 });
-    if (!(await rateLimitKey(`otp-req-day:${phone}`, 8, 86400e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 86400 });
+    /* Spimga qarshi chegaralar (tartib muhim: avval SMS sarflamaydigan tekshiruvlar).
+       IP doim proksi tasdiqlagan qiymat (clientIp): mijoz yozgan sarlavha emas. */
+    const ip = clientIp(req);
+    const tooMany = (retry, error = 'too_many') => res.status(429).json({ ok: false, error, retry });
     const p = getPool();
     try {
-      const prev = await p.query('SELECT requested_at FROM otp_codes WHERE phone = $1', [phone]);
-      const last = prev.rows[0]?.requested_at ? new Date(prev.rows[0].requested_at).getTime() : 0;
-      const wait = Math.ceil((last + RESEND_COOLDOWN * 1000 - Date.now()) / 1000);
-      if (wait > 0) return res.status(200).json({ ok: true, wait }); // kod allaqachon jo'natilgan
+      const all = await limitKey(`otp-any:${ip}`, 60, 3600e3);
+      if (!all.ok) return tooMany(all.retry);
+
+      /* Bitta brauzer (yoki Telegram foydalanuvchisi) sutkada 3 ta HAR XIL raqam.
+         Cookie'siz so'rovlar bitta IP bo'yicha birga hisoblanadi. Navbatdagi birinchi
+         3 raqam ruxsat oladi, shuning uchun qayta urinish chegarani aylanib o'tmaydi. */
+      const tg = tgUserFrom(req);
+      const dev = tg?.id ? `tg:${tg.id}` : readDevice(req) || `ip:${ip}`;
+      await p.query(
+        `INSERT INTO otp_devices (dev, phone) VALUES ($1,$2)
+         ON CONFLICT (dev, phone) DO UPDATE SET at = now() WHERE otp_devices.at < now() - interval '24 hours'`, [dev, phone]);
+      const nums = (await p.query(
+        `SELECT phone, extract(epoch FROM at + interval '24 hours' - now())::int AS left
+           FROM otp_devices WHERE dev = $1 AND at > now() - interval '24 hours' ORDER BY at, phone LIMIT $2`,
+        [dev, MAX_NUMBERS])).rows;
+      if (!nums.some((x) => x.phone === phone)) return tooMany(Math.max(60, nums[0]?.left || 86400), 'too_many_numbers');
+      if (Math.random() < 0.02) p.query(`DELETE FROM otp_devices WHERE at < now() - interval '2 days'`).catch(() => {});
+
+      const prev = (await p.query(
+        'SELECT sends, extract(epoch FROM now() - requested_at)::int AS age FROM otp_codes WHERE phone = $1', [phone])).rows[0];
+      /* Qayta yuborish oralig'i o'sib boradi: 1, 2, 5, 10 daqiqa. Bir soat tinch
+         tursa yana 1 daqiqadan boshlanadi. */
+      const sends = prev && prev.age < 3600 ? Number(prev.sends) || 1 : 0;
+      if (sends) {
+        const wait = resendWait(sends) - prev.age;
+        if (wait > 0) return res.status(200).json({ ok: true, wait }); // kod allaqachon jo'natilgan
+      }
+      /* Bir vaqtda kelgan ikki so'rov ikkita SMS yubormasin */
+      if (!(await limitKey(`otp-lock:${phone}`, 1, 5000)).ok) return res.status(200).json({ ok: true, wait: resendWait(sends + 1) });
+
+      for (const [key, max, ms] of [
+        [`otp-dev:${dev}`, 5, 3600e3], [`otp-dev-day:${dev}`, 10, 86400e3],
+        [`otp-ip:${ip}`, 12, 3600e3], [`otp-ip-day:${ip}`, 40, 86400e3],
+        [`otp-req:${phone}`, 4, 3600e3], [`otp-req-day:${phone}`, 8, 86400e3],
+      ]) {
+        const l = await limitKey(key, max, ms);
+        if (!l.ok) return tooMany(l.retry);
+      }
       const code = genOtp();
       const sent = await sendSms(phone, known ? LOGIN_TEXT(code) : OTP_TEXT(code));
       if (!sent?.sent) return res.status(502).json({ ok: false, error: 'sms_failed', reason: sent?.reason || null, detail: sent?.detail || null });
       await p.query(
-        `INSERT INTO otp_codes (phone, code_hash, expires_at, attempts, requested_at)
-         VALUES ($1,$2, now() + make_interval(secs => $3), 0, now())
+        `INSERT INTO otp_codes (phone, code_hash, expires_at, attempts, requested_at, sends)
+         VALUES ($1,$2, now() + make_interval(secs => $3), 0, now(), $4)
          ON CONFLICT (phone) DO UPDATE SET code_hash = EXCLUDED.code_hash,
-           expires_at = EXCLUDED.expires_at, attempts = 0, requested_at = now()`,
-        [phone, otpHash(code, phone), CODE_TTL]
+           expires_at = EXCLUDED.expires_at, attempts = 0, requested_at = now(), sends = EXCLUDED.sends`,
+        [phone, otpHash(code, phone), CODE_TTL, sends + 1]
       );
-      const out = { ok: true, wait: RESEND_COOLDOWN };
+      const out = { ok: true, wait: resendWait(sends + 1) };
       /* mock rejimida kod javobda QAYTMAYDI: jonli muhitda mock bo'lsa ham hujumchi
          raqamga kod yuborib javobdan o'qiy olmasin. Test uchun ataylab
          SMS_MOCK_ECHO=1 qo'yiladi. */
@@ -234,7 +266,9 @@ async function handleCustomer(req, res, type) {
 
   if (type === 'otp-verify') {
     if (!phone) return res.status(400).json({ ok: false, error: 'bad_phone' });
-    if (await failGuard(req, `otp-fail:${phone}`, 10, 15 * 60e3)) return res.status(429).json({ ok: false, error: 'too_many_fail' });
+    if (await failGuard(req, `otp-fail:${phone}`, 10, 15 * 60e3)) return res.status(429).json({ ok: false, error: 'too_many_fail', retry: 900 });
+    /* Raqamni almashtirib kod taxmin qilish: bitta ulanishdan soatiga 30 xato */
+    if (await failGuard(req, 'otp-fail-any', 30, 3600e3)) return res.status(429).json({ ok: false, error: 'too_many_fail', retry: 3600 });
     const code = String(b.code || '').replace(/\D/g, '');
     if (code.length !== 6) return res.status(400).json({ ok: false, error: 'bad_code' });
     const p = getPool();
@@ -273,6 +307,7 @@ async function handleCustomer(req, res, type) {
       // xato kod: urinishlar sanaladi
       await p.query('UPDATE otp_codes SET attempts = attempts + 1 WHERE phone = $1', [phone]);
       await recordFail(req, `otp-fail:${phone}`);
+      await recordFail(req, 'otp-fail-any', 3600e3);
       return res.status(400).json({ ok: false, error: expired ? 'expired' : 'wrong_code' });
     } catch (e) {
       console.error('otp-verify', e?.message);

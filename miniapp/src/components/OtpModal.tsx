@@ -1,7 +1,7 @@
 import React from 'react'
 import Modal from './Modal'
 import { useStore } from '../lib/store'
-import { custOtpRequest, custOtpVerify, type Cust } from '../lib/api'
+import { custOtpRequest, custOtpVerify, otpErrText, mmss, type Cust } from '../lib/api'
 
 const fmtPhone = (d: string) => [d.slice(0, 2), d.slice(2, 5), d.slice(5, 7), d.slice(7, 9)].filter(Boolean).join(' ')
 
@@ -43,7 +43,7 @@ export default function OtpModal({ open, onClose, phoneD, name, onVerified }: {
         if (j.verified && j.customer) { setBusy(false); setCust(j.customer); onVerified(j.customer); return }
         setWait(j.wait || 60)
         if (j.dev_code) setDev(j.dev_code)
-      } catch (e: any) { if (!dead) setErr(e?.code === 'too_many' ? t.otpTooMany : t.otpFail) }
+      } catch (e: any) { if (!dead) setErr(otpErrText(t, e)) }
     })()
     return () => { dead = true }
   }, [open, phoneD])
@@ -57,14 +57,14 @@ export default function OtpModal({ open, onClose, phoneD, name, onVerified }: {
       setCust(c)
       onVerified(c)
     } catch (e: any) {
-      setErr(e?.code === 'wrong_code' || e?.code === 'expired' || e?.code === 'no_code' ? t.otpWrong : t.otpFail)
+      setErr(otpErrText(t, e))
       setBusy(false)
     }
   }
 
   return (
     <Modal open={open} onClose={() => { onClose(); setErr('') }} title={t.otpTitle} width={420}>
-      <p className="text-[13.5px] text-[var(--mut2)] font-medium">{t.otpSub.replace('{phone}', '+998 ' + fmtPhone(phoneD))}</p>
+      <p className="text-[13.5px] text-[var(--mut2)] font-medium">{err && !wait ? '+998 ' + fmtPhone(phoneD) : t.otpSub.replace('{phone}', '+998 ' + fmtPhone(phoneD))}</p>
       <input
         data-autofocus
         value={code}
@@ -92,11 +92,11 @@ export default function OtpModal({ open, onClose, phoneD, name, onVerified }: {
             const j = await custOtpRequest(phoneD)
             setWait(j.wait || 60)
             if (j.dev_code) setDev(j.dev_code)
-          } catch { setErr(t.otpFail) }
+          } catch (e: any) { setErr(otpErrText(t, e)) }
         }}
         className="mt-3 w-full text-center text-[12.5px] font-bold text-[var(--mut2)] disabled:opacity-50 cursor-pointer disabled:cursor-default"
       >
-        {wait > 0 ? t.otpResendIn.replace('{s}', String(wait)) : t.otpResend}
+        {wait > 0 ? t.otpResendIn.replace('{s}', mmss(wait)) : t.otpResend}
       </button>
     </Modal>
   )

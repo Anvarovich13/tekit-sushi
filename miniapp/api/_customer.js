@@ -69,6 +69,17 @@ export function otpHash(code, phone) {
   return crypto.createHash('sha256').update(`${code}:${phone}:${SECRET || 'dev'}`).digest('hex');
 }
 
+/* Brauzer belgisi: SMS limitlari uchun tasodifiy id (shaxsiy ma'lumot emas).
+   Ilova ochilishida (/api/me?type=customer) qo'yiladi. */
+const DEV_COOKIE = 'tk-dev';
+export function readDevice(req) {
+  const m = String(req.headers.cookie || '').match(/(?:^|;\s*)tk-dev=([a-f0-9]{32})(?:;|$)/);
+  return m ? m[1] : null;
+}
+export function newDeviceHeader() {
+  return `${DEV_COOKIE}=${crypto.randomBytes(16).toString('hex')}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${365 * 24 * 3600}; Secure`;
+}
+
 /* 6 xonali tasodifiy kod (crypto.randomBytes asosida) */
 export function genOtp() {
   return String(crypto.randomInt(0, 1000000)).padStart(6, '0');
@@ -87,6 +98,9 @@ export function ensureCustomerTables() {
        CREATE TABLE IF NOT EXISTS otp_codes (
          phone TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL,
          attempts INT DEFAULT 0, requested_at TIMESTAMPTZ NOT NULL DEFAULT now());
+       ALTER TABLE otp_codes ADD COLUMN IF NOT EXISTS sends INT NOT NULL DEFAULT 1;
+       CREATE TABLE IF NOT EXISTS otp_devices (
+         dev TEXT NOT NULL, phone TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (dev, phone));
        ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_id BIGINT;
        ALTER TABLE bot_users ADD COLUMN IF NOT EXISTS phone_verified_at TIMESTAMPTZ;
        CREATE TABLE IF NOT EXISTS customer_addresses (

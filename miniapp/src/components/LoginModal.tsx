@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useStore } from '../lib/store'
 import { lockPageScroll } from '../lib/scrolllock'
 import { haptic } from '../lib/tg'
-import { custOtpRequest, custOtpVerify, type Cust } from '../lib/api'
+import { custOtpRequest, custOtpVerify, otpErrText, mmss, type Cust } from '../lib/api'
 import { useBackLayer } from '../lib/backstack'
 import { IcChevL, IcX } from './ui'
 
@@ -74,7 +74,7 @@ export default function LoginModal({ open, onClose, initialPhoneD, onVerified }:
         if (j.verified && j.customer) { onVerified(j.customer); return }
         setWait(j.wait || 60)
       }
-      catch (e: any) { if (!dead) setErr(e?.code === 'too_many' ? t.otpTooMany : t.otpFail) }
+      catch (e: any) { if (!dead) setErr(otpErrText(t, e)) }
     })()
     return () => { dead = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -116,7 +116,7 @@ export default function LoginModal({ open, onClose, initialPhoneD, onVerified }:
       setWait(j.wait || 60)
       setCode(''); setStep('code')
       haptic('success')
-    } catch (e: any) { setErr(e?.code === 'too_many' ? t.otpTooMany : t.otpFail) }
+    } catch (e: any) { setErr(otpErrText(t, e)) }
     setBusy(false)
   }
 
@@ -128,7 +128,7 @@ export default function LoginModal({ open, onClose, initialPhoneD, onVerified }:
       setCode(''); setBusy(false)
       onVerified(c)
     } catch (e: any) {
-      setErr(e?.code === 'wrong_code' || e?.code === 'expired' || e?.code === 'no_code' ? t.otpWrong : t.otpFail)
+      setErr(otpErrText(t, e))
       setBusy(false)
     }
   }
@@ -179,7 +179,7 @@ export default function LoginModal({ open, onClose, initialPhoneD, onVerified }:
           ) : (
             <div>
               <div className="text-[17px] font-extrabold text-center">{t.otpTitle}</div>
-              <p className="mt-1.5 text-[13.5px] text-[var(--mut2)] font-medium text-center">{t.otpSub.replace('{phone}', '+' + fmtD(phone))}</p>
+              <p className="mt-1.5 text-[13.5px] text-[var(--mut2)] font-medium text-center">{t.otpSub.replace('{phone}', '+' + fmtD('998' + to9(phone)))}</p>
               <input
                 data-autofocus
                 ref={codeRef}
@@ -202,11 +202,11 @@ export default function LoginModal({ open, onClose, initialPhoneD, onVerified }:
                 onClick={async () => {
                   if (!okPh(phone) || busy) return
                   setErr('')
-                  try { const j = await custOtpRequest(to9(phone)); setWait(j.wait || 60) } catch (e: any) { setErr(e?.code === 'too_many' ? t.otpTooMany : t.otpFail) }
+                  try { const j = await custOtpRequest(to9(phone)); setWait(j.wait || 60) } catch (e: any) { setErr(otpErrText(t, e)) }
                 }}
                 className="mt-3 w-full text-center text-[12.5px] font-bold text-[var(--mut2)] disabled:opacity-50 cursor-pointer disabled:cursor-default"
               >
-                {wait > 0 ? t.otpResendIn.replace('{s}', String(wait)) : t.otpResend}
+                {wait > 0 ? t.otpResendIn.replace('{s}', mmss(wait)) : t.otpResend}
               </button>
             </div>
           )}
