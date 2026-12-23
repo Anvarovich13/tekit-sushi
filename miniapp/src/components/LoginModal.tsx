@@ -138,7 +138,7 @@ export default function LoginModal({ open, onClose, initialPhoneD, onVerified }:
     <div className="fixed inset-0 z-[90]" style={zLogin ? { zIndex: zLogin } : undefined}>
       <div className="absolute inset-0 bg-black/55 backdrop-blur-md" onClick={onClose} />
       <div className="absolute inset-0 grid place-items-center p-4 pointer-events-none">
-        <div role="dialog" aria-modal="true" aria-label={t.login}
+        <div role="dialog" aria-modal="true" aria-label={t.obReg}
           className="pointer-events-auto relative w-[min(380px,92vw)] bg-[var(--sheet)] rounded-[24px] shadow-[0_40px_120px_rgba(4,10,40,.55)] p-5 anim-modal">
           <button
             onClick={() => { if (step === 'code') { setStep('phone'); setErr('') } else onClose() }}
@@ -156,7 +156,8 @@ export default function LoginModal({ open, onClose, initialPhoneD, onVerified }:
           </button>
           {step === 'phone' ? (
             <div>
-              <div className="text-[17px] font-extrabold text-center">{t.login}</div>
+              <div className="px-10 text-[17px] font-extrabold text-center">{t.obReg}</div>
+              <p className="mt-4 text-[13px] text-[var(--mut2)] font-medium text-center">{t.regHint}</p>
               <div className="mt-5 mb-1.5 text-[12px] font-bold text-[var(--mut2)]">{t.phone}</div>
               <input
                 data-autofocus

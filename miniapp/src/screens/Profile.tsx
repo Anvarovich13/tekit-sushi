@@ -111,7 +111,7 @@ export default function Profile({ variant = 'page' }: { variant?: 'page' | 'pane
           <img src="/logo-light.png" className="w-14 h-14 object-contain" alt="" />
           <div className="text-white flex-1">
             <div className="text-[16px] font-extrabold">{user?.name || cust?.name || t.brand}</div>
-            <div className="text-[12px] text-white/75 font-medium">{user ? (user.phone || user.addr || t.brand) : (cust ? '+998 ' + String(cust.phone).replace(/^998/, '').replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4') : t.guest)}</div>
+            <div className="text-[12px] text-white/75 font-medium">{user ? (user.phone || user.addr || t.brand) : (cust ? '+998 ' + String(cust.phone).replace(/^998/, '').replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4') : inTg ? t.guest : t.guestWeb)}</div>
           </div>
           <button onClick={() => { if (inTg || cust) openOb(); else setOtpOpen(true) }} className="press bg-white/15 border border-white/25 text-white text-[12px] font-bold px-3.5 py-2 rounded-xl">
             {(inTg ? user : cust) ? t.obEdit : t.obReg}
