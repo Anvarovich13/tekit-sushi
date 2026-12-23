@@ -1,7 +1,7 @@
 import crypto from 'crypto';
-import { getPool } from './_db.js';import { createDelivery, cancelDelivery, addrNoteFrom, saveTaxiError } from './_delivery.js';
+import { getPool } from './_db.js';
+import { changeOrderStatus } from './_order_status.js';
 import { reorderAbortedTaxi } from './_webhook_delivery.js';
-import { notifyUser } from './_notify.js';
 import { tgUserFrom, cors, failGuard, recordFail, safeEqual, rateLimit } from './_verify.js';
 import { readSession, makeSessionToken, sessionCookieHeader, sessionEnabled } from './_session.js';
 import { handleAuth } from './_auth.js';
@@ -9,7 +9,7 @@ import { handleIikoStatus } from './_iiko-status.js';
 import { handleBotWebhook } from './_bot-webhook.js';
 import { ensureReviewTables, genReviewCodes } from './_reviews.js';
 import { syncMenu } from './_iiko.js';
-import { ensureCoinsSchema, onOrderDone, onOrderCancelled, earnOrderCoins, COIN_RATE } from './_coins.js';
+import { ensureCoinsSchema } from './_coins.js';
 const pwLoginEnabled = () => String(process.env.ADMIN_PASSWORD_LOGIN || '0').trim() !== '0';
 
 async function check(req, res) {
@@ -87,14 +87,6 @@ function ensureSchema() {
   }
   return ensured;
 }
-
-const ALLOWED_TRANSITIONS = {
-  new: ['confirmed', 'cancelled'],
-  confirmed: ['delivering', 'cancelled'],
-  delivering: ['done', 'cancelled'],
-  done: [],
-  cancelled: [],
-};
 
 function str(v, max = 500) { const s = String(v ?? '').trim(); return s.slice(0, max); }
 function num(v, d = 0) { const n = Number(v); return Number.isFinite(n) ? n : d; }
@@ -510,80 +502,11 @@ export default async (req, res) => {
         return res.status(200).json({ ok: true, results });
       }
       if (act === 'status') {
-        const id = num(b.id, 0);
-        const st = str(b.status, 20);
-        if (!ALLOWED_TRANSITIONS[st] && !['new', 'confirmed', 'delivering', 'done', 'cancelled'].includes(st))
-          return res.status(400).json({ ok: false, error: 'status' });
-        const cur = await P.query('SELECT status FROM orders WHERE id = $1', [id]);
-        if (!cur.rows.length) return res.status(404).json({ ok: false, error: 'topilmadi' });
-        const from = cur.rows[0].status || 'new';
-        if (st !== from && !(ALLOWED_TRANSITIONS[from] || []).includes(st))
-          return res.status(400).json({ ok: false, error: `o'tish mumkin emas: ${from} → ${st}` });
-        const note = b.note ? str(b.note, 300) : null;
-        const r = await P.query(
-          'UPDATE orders SET status = $1, status_note = $2, status_at = now() WHERE id = $3 RETURNING id, status, payment, change_amount, delivery_provider',
-          [st, note, id]);
-        const o = r.rows[0];
-        // Yetkazib berish provideri: tashqi API ulangan bo'lsa tasdiqlangach kuryer so'raladi
-        const prov = (process.env.DELIVERY_PROVIDER || 'own').trim().toLowerCase();
-        if (st === 'confirmed' && prov !== 'own') {
-          try {
-            /* Faqat yetkazib berish va hali taksisi yo'q buyurtma: olib ketishga taksi
-               kerak emas, chaqirilgani ustiga ikkinchisi ham chaqirilmasin. */
-            const orow = (await P.query(
-              `SELECT id, name, phone, address, note, total, status_note, to_jsonb(orders)->'addr_details' AS addr_details
-                 FROM orders WHERE id=$1 AND delivery_type='delivery' AND COALESCE(delivery_external_id,'') = ''`, [id])).rows[0];
-            if (orow) {
-              orow.addr_note = addrNoteFrom(orow.addr_details);
-              const d = await createDelivery(orow);
-              if (d.external_id) {
-                await P.query(
-                  `UPDATE orders SET delivery_external_id=$1, delivery_status=$2,
-                          delivery_data = (COALESCE(delivery_data,'{}'::jsonb) - 'taxi_error' - 'taxi_error_at') || $4::jsonb WHERE id=$3`,
-                  [String(d.external_id), d.status, id, JSON.stringify({ taxi_at: new Date().toISOString() })]);
-              } else if (d.provider === 'millennium') {
-                /* Chaqirilmadi: navbat (server/index.js) yana 5 marta urinadi,
-                   baribir bo'lmasa sababi bilan adminga xabar ketadi. */
-                await saveTaxiError(id, d);
-                await P.query(
-                  `UPDATE orders SET delivery_status=NULL, taxi_attempts=0, dispatch_at=now() + interval '30 seconds' WHERE id=$1`, [id]);
-              } else if (d.provider !== 'own') {
-                await P.query('UPDATE orders SET delivery_status=$1 WHERE id=$2', [d.status, id]);
-              }
-            }
-          } catch (de) { console.error('delivery dispatch', de?.message); }
-        }
-        // Bekor qilinsa: Millennium'ga ham bekor xabari (change_order_state, state 34)
-        if (st === 'cancelled' && prov === 'millennium') {
-          try { await cancelDelivery(id); } catch (ce) { console.error('delivery cancel', ce?.message); }
-        }
-        // Mijozga Telegram xabari (bepul)
-        try {
-          const u = (await P.query('SELECT tg_user_id, grand_total FROM orders WHERE id=$1', [id])).rows[0];
-          /* Coin xabari: coinlar buyurtma tasdiqlanganda qo'shiladi — earnOrderCoins bilan
-             bir xil formula, shuning uchun xabarda aynan shu summa ko'rinadi. */
-          const earn = Math.max(0, Math.floor(Number(u?.grand_total || 0) * COIN_RATE));
-          const coinMsg = earn > 0 ? `\n\n\uD83E\uDE99 Sizga <b>+${earn.toLocaleString('ru-RU')}</b> coin qo\u02bbshildi \u2014 keyingi buyurtmada ishlatasiz!` : '';
-          const msgs = {
-            confirmed: `<b>Buyurtma #${id} tayyorlanmoqda</b> \u2764\uFE0F\nSushichimiz ishga tushdi, taxminan 45-60 daqiqada yetib boradi.${coinMsg}`,
-            delivering: `<b>Buyurtma #${id} yo\u02bblda</b> \ud83d\ude9a\nKuryer yetib borishiga oz qoldi.`,
-            /* 'done' xabari onOrderDone ichida yuboriladi: yetkazildi + coin
-               qo'shildi + baholash so'rovi bitta xabarda (faqat bir marta). */
-            done: null,
-            cancelled: note ? `Buyurtma #${id} bekor qilindi. Sabab: ${note}` : `Buyurtma #${id} bekor qilindi.`,
-          };
-          if (u?.tg_user_id && msgs[st]) void notifyUser(u.tg_user_id, msgs[st]).catch(() => {});
-        } catch (ne) { console.error('notify', ne?.message); }
-        // Coinlar va fikr-mulohaza: coinlar buyurtma TASDIQLANGANDA qo'shiladi
-        // ('confirmed'/'delivering'), done — baholash so'rovi; cancelled —
-        // ishlatilgan coinlar qaytariladi, yig'ilganlari yechiladi
-        // (har biri bir marta bajariladi).
-        try {
-          if (st === 'done') void onOrderDone(P, id);
-          if (st === 'confirmed' || st === 'delivering') void earnOrderCoins(P, id);
-          if (st === 'cancelled') void onOrderCancelled(P, id);
-        } catch (ce) { console.error('order lifecycle', ce?.message); }
-        return res.status(200).json({ ok: true, order: r.rows[0] });
+        const r = await changeOrderStatus(P, num(b.id, 0), str(b.status, 20), {
+          note: b.note ? str(b.note, 300) : null, by: 'Admin panel',
+        });
+        if (!r.ok) return res.status(r.code).json({ ok: false, error: r.error });
+        return res.status(200).json({ ok: true, order: r.order });
       }
 
       // ---- menu item ----

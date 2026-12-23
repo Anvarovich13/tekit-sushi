@@ -1,6 +1,7 @@
 import { getPool } from './_db.js';
 import { ensureCoinsSchema, setFeedbackState, clearFeedbackState, getFeedbackState } from './_coins.js';
 import { safeEqual, rateLimitKey } from './_verify.js';
+import { handleGroupConfirm } from './_order_group.js';
 // Foydalanuvchi ismi HTML xabar ichiga qo'yiladi: maxsus belgilar zararsizlantiriladi
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const TOKEN = process.env.BOT_TOKEN || '';
@@ -214,6 +215,10 @@ async function handleUpdate(u) {
     if (m.text && /^\/devs(@\w+)?$/i.test(m.text.trim().split(/\s+/)[0])) {
       return api('sendMessage', { chat_id: chat.id, text: '1. Nurmuhammad @nomexribon\n2. Muoziiy @muoziiy' });
     }
+    /* /id — yashirin buyruq: guruh ID sini ko'rsatadi (buyurtmalar guruhini ulash uchun) */
+    if (m.text && /^\/id(@\w+)?$/i.test(m.text.trim()) && /group$/.test(chat.type || '')) {
+      return api('sendMessage', { chat_id: chat.id, text: String(chat.id) });
+    }
     /* /delete — yashirin buyruq (hech qanday ro'yxatda ko'rinmaydi).
        Hisobni o'chirish: ketma-ket 3 marta inline tugma bilan tasdiqlanadi,
        3-bosishda bazadan o'chiriladi (buyurtmalar tarixi bizda qoladi). */
@@ -288,6 +293,9 @@ async function handleUpdate(u) {
     const cq = u.callback_query, from = cq.from || {};
     const data = cq.data || '';
     const chat = (cq.message && cq.message.chat) || {};
+    /* Buyurtmalar guruhi: "Tasdiqlash" tugmasi (javobini o'zi beradi) */
+    const grp = data.match(/^ord:ok:(\d+)$/);
+    if (grp) return handleGroupConfirm(getPool(), cq, Number(grp[1]));
     await api('answerCallbackQuery', { callback_query_id: cq.id });
     if (/^lang:(uz|ru|en)$/.test(data)) {
       const lang = data.slice(5);

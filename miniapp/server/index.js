@@ -19,6 +19,7 @@ import { recordReviewClick } from '../api/_reviews.js';
 import { getPool } from '../api/_db.js';
 import { createDelivery, addrNoteFrom, saveTaxiError } from '../api/_delivery.js';
 import { checkIikoOrders } from '../api/_iiko.js';
+import { syncOrderGroup } from '../api/_order_group.js';
 import { pollDeliveryStates, noDriverWatchdog } from '../api/_delivery_poll.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -205,6 +206,16 @@ setInterval(async () => {
   catch (e) { console.error('iiko check:', e?.message || e); }
   finally { iikoBusy = false; }
 }, 15000);
+
+// Buyurtmalar guruhi: yangi buyurtmani yuborish va holati o'zgargan xabarni yangilash
+let groupBusy = false;
+setInterval(async () => {
+  if (groupBusy) return;
+  groupBusy = true;
+  try { await syncOrderGroup(getPool()); }
+  catch (e) { console.error('order group:', e?.message || e); }
+  finally { groupBusy = false; }
+}, 5000);
 
 const PORT = Number(process.env.PORT || 3000);
 app.listen(PORT, () => console.log(`Tekit Sushi serveri ${PORT} portda ishlaydi`));
