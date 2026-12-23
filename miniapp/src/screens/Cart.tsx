@@ -6,11 +6,12 @@ import { fmt } from '../lib/money'
 import { haptic } from '../lib/tg'
 import { TopBar, Qty, Empty, BigButton, IcX, IcStore, IcPlus, IcTruck, IcBin, IcBag, QtyStepper, setCartPanelOpen } from '../components/ui'
 import { pickupSummary } from '../components/Fulfillment'
+import { SmoothRow } from '../components/SmoothRow'
 
 /* Savatdagi "qoshimcha qoshish" zonalari: faqat Souslar va Ichimliklar —
    gorizontal kichik kartochka qatorlari (menyu uslubi), ro'yxatdan keyin,
    buyurtma tugmasidan oldin. */
-function ExtraChip({ x, lang, t }: { x: Product; lang: any; t: any }) {
+function ExtraChip({ x, lang, t, onTouch }: { x: Product; lang: any; t: any; onTouch: () => void }) {
   const { cart, add, setQty } = useStore()
   const q = cart.find((l: any) => l.id === x.id)?.q ?? 0
   return (
@@ -23,26 +24,29 @@ function ExtraChip({ x, lang, t }: { x: Product; lang: any; t: any }) {
       {q > 0 ? (
         <div className="mt-auto pt-1.5">
           <QtyStepper size="sm" full q={q} min={0}
-            onDec={() => { setQty(x.id, q - 1); haptic() }}
-            onInc={() => { add(x.id); haptic('medium') }} />
+            onDec={() => { onTouch(); setQty(x.id, q - 1); haptic() }}
+            onInc={() => { onTouch(); add(x.id); haptic('medium') }} />
         </div>
       ) : (
-        <button onClick={() => { add(x.id); haptic('medium') }}
-          className="press mt-1.5 h-[32px] rounded-[11px] bg-[var(--btn)] text-[var(--btn-ink)] text-[12px] font-extrabold flex items-center justify-center gap-1.5 active:scale-[.98] transition-transform">
+        /* Balandligi +/− bosqich bilan bir xil (42px): almashganda kartochka o'smaydi */
+        <div className="mt-auto pt-1.5">
+        <button onClick={() => { onTouch(); add(x.id); haptic('medium') }}
+          className="press w-full h-[42px] rounded-[12px] bg-[var(--btn)] text-[var(--btn-ink)] text-[12px] font-extrabold flex items-center justify-center gap-1.5 active:scale-[.98] transition-transform">
           <IcPlus s={12} />{t.cardAdd}
         </button>
+        </div>
       )}
     </div>
   )
 }
 
-function ExtraSection({ title, items, lang, t }: { title: string; items: Product[]; lang: any; t: any }) {
+function ExtraSection({ title, items, lang, t, onTouch }: { title: string; items: Product[]; lang: any; t: any; onTouch: () => void }) {
   if (!items.length) return null
   return (
     <div>
       <div className="text-[15px] font-extrabold">{title}</div>
       <div className="mt-2 flex gap-2 overflow-x-auto no-scrollbar pb-1">
-        {items.map(x => <ExtraChip key={x.id} x={x} lang={lang} t={t} />)}
+        {items.map(x => <ExtraChip key={x.id} x={x} lang={lang} t={t} onTouch={onTouch} />)}
       </div>
     </div>
   )
@@ -91,17 +95,8 @@ export default function Cart({ variant = 'page', onCheckout }: { variant?: 'page
   }, [addrKey, user?.lat, user?.lon, sum >= threshold])
   const fee = mode === 'delivery' ? (sum >= threshold ? 0 : (dFee ?? deliveryCfg?.fee ?? 0)) : 0
 
-  /* O'chirishda silliq yiqilish. reduced-motion bo'lsa darhol o'chadi. */
-  const [leaving, setLeaving] = React.useState<Record<string, boolean>>({})
-  const remove = (id: string) => {
-    haptic('light')
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setQty(id, 0); return }
-    setLeaving(s => ({ ...s, [id]: true }))
-    window.setTimeout(() => {
-      setQty(id, 0)
-      setLeaving(s => { const n = { ...s }; delete n[id]; return n })
-    }, 200)
-  }
+  /* Qator o'chishi silliq yopiladi (SmoothRow). */
+  const remove = (id: string) => { haptic('light'); fromStrip.current = false; setQty(id, 0) }
 
   /* Qoshimchalar: savatda birinchi Souslar, keyin ichimliklar reklama qilinadi
      (ega qarori, 2026-12-08); savatdagi narsalar takrorlanmaydi. Kategoriya
@@ -125,12 +120,30 @@ export default function Cart({ variant = 'page', onCheckout }: { variant?: 'page
     return ordered.length ? ordered : all.slice(0, 2)
   }, [lines, products, cats, lang])
   const hasExtras = extras.some(s => s.items.length > 0)
-  /* Ega qarori 2026-12-22 (tuzatish): qo'shilgan sous/ichimlik asosiy
-     ro'yxatda alohida qator sifatida KO'RSATILMAYDI. Ular pastdagi stripdagi
-     kartochkada (+/− bosqich) yashaydi; jami summa va sarlavhadagi songa
-     baribir kiradi (shuning uchun `lines` o'zgarmagan qoladi). */
+  /* Ega qarori 2026-12-23: qo'shilgan sous/ichimlik asosiy ro'yxatda ham
+     qator bo'lib chiqadi (taomlardan keyin), silliq animatsiya bilan. */
   const extraCatIds = new Set(extras.map((s: any) => s.id))
-  const listLines = lines.filter(l => !extraCatIds.has((l as any).cat))
+  const isExtra = (l: any) => extraCatIds.has(l.cat)
+
+  /* Strip kartochkasi bosilganda strip joyida qotadi; ro'yxatdagi tugmalar
+     bosilganda esa pastdagilar odatdagidek silliq ko'tariladi. */
+  const stripRef = React.useRef<HTMLDivElement>(null)
+  const fromStrip = React.useRef(false)
+  const onStripTouch = () => { fromStrip.current = true }
+  const pin = () => (fromStrip.current ? stripRef.current : null)
+
+  /* O'chirilgan qator yopilib bo'lguncha ro'yxatda turadi. */
+  const shownRef = React.useRef<typeof lines>([])
+  const mounted = React.useRef(false)
+  const [, redraw] = React.useReducer((n: number) => n + 1, 0)
+  const liveIds = new Set(lines.map(l => l.id))
+  const kept = lines.length ? shownRef.current.map(o => lines.find(l => l.id === o.id) ?? o) : []
+  const keptIds = new Set(kept.map(l => l.id))
+  const merged = [...kept, ...lines.filter(l => !keptIds.has(l.id))]
+  const rows = [...merged.filter(l => !isExtra(l)), ...merged.filter(isExtra)]
+  React.useLayoutEffect(() => { shownRef.current = rows })
+  React.useEffect(() => { mounted.current = lines.length > 0 }, [lines.length > 0])
+  const dropRow = (id: string) => { shownRef.current = shownRef.current.filter(l => l.id !== id); redraw() }
 
   return (
     <div className={panel ? 'pb-4' : 'tk-basket-tone bg-[var(--bg)] pb-[calc(194px+var(--sab))] lg:pb-28'} style={panel ? undefined : { minHeight: '100dvh' }}>
@@ -159,7 +172,7 @@ export default function Cart({ variant = 'page', onCheckout }: { variant?: 'page
         </div>
       )}
       {lines.length === 0 ? (
-        <div className="px-4">
+        <div className="px-4 anim-fade">
           <Empty icon={<IcBag s={42} />} title={t.cartEmpty} sub={t.cartEmptySub}
             action={
               <div className="flex flex-col gap-2.5 w-full">
@@ -191,9 +204,12 @@ export default function Cart({ variant = 'page', onCheckout }: { variant?: 'page
           </div>
           <div className={panel ? '' : 'lg:max-w-[1240px] lg:mx-auto lg:flex lg:gap-8 lg:items-start'}>
           <div className={panel ? 'px-4 mt-3 space-y-2.5' : 'px-4 mt-3 space-y-2.5 lg:flex-1 lg:min-w-0 lg:px-0'}>
-            {listLines.map(l => (
-              <div key={l.id}
-                className={`flex gap-3 bg-[var(--panel)] border border-navy-line rounded-[18px] p-2.5 ${leaving[l.id] ? 'opacity-0 scale-[.97] -translate-y-1' : ''} motion-safe:transition-[opacity,transform] duration-200`}>
+            <div className="-mb-2.5" style={{ overflowAnchor: 'none' }}>
+            {rows.map(l => (
+              <SmoothRow key={l.id} open={liveIds.has(l.id)} animateIn={mounted.current} pin={pin} onGone={() => dropRow(l.id)}>
+              {/* Oraliq qator ichida: u ham balandlik bilan birga yopiladi */}
+              <div className="pb-2.5">
+              <div className="flex gap-3 bg-[var(--panel)] border border-navy-line rounded-[18px] p-2.5">
                 <img src={pImg(l) || undefined} alt="" className="w-[76px] h-[76px] rounded-[14px] object-cover bg-navy-soft cursor-pointer"
                   onClick={() => { haptic(); openP(l) }} />
                 <div className="flex-1 min-w-0">
@@ -224,18 +240,21 @@ export default function Cart({ variant = 'page', onCheckout }: { variant?: 'page
                     className="press w-7 h-7 rounded-full grid place-items-center text-[var(--mut2)] bg-[var(--soft)] border border-[var(--line2)] active:text-red-500 active:border-red-300">
                     <IcBin s={14} />
                   </button>
-                  <Qty small min={0} q={l.q} onInc={() => { setQty(l.id, l.q + 1); haptic() }} onDec={() => { setQty(l.id, l.q - 1); haptic() }} />
+                  <Qty small min={0} q={l.q} onInc={() => { fromStrip.current = false; setQty(l.id, l.q + 1); haptic() }} onDec={() => { fromStrip.current = false; setQty(l.id, l.q - 1); haptic() }} />
                 </div>
               </div>
+              </div>
+              </SmoothRow>
             ))}
+            </div>
             {lines.length > 0 && coins?.can_spend && (
               <div className="mt-4 bg-navy-soft border border-navy/20 rounded-[14px] px-3.5 py-2.5 text-[12.5px] font-semibold text-[var(--acc)] leading-snug">
                 {t.coinsCartHint.replace('{n}', fmt(coins.balance))}
               </div>
             )}
             {hasExtras && (
-              <div className="mt-6 space-y-5">
-                {extras.map(s => <ExtraSection key={s.id} title={s.title} items={s.items} lang={lang} t={t} />)}
+              <div ref={stripRef} className="mt-6 space-y-5" style={{ overflowAnchor: 'none' }}>
+                {extras.map(s => <ExtraSection key={s.id} title={s.title} items={s.items} lang={lang} t={t} onTouch={onStripTouch} />)}
               </div>
             )}
           </div>
