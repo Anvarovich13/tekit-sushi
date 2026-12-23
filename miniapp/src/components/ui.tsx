@@ -602,6 +602,22 @@ export function CatalogNav({ q, setQ, chips, active, onSelect, tapSeq = 0 }: {
     setOpen(false)
   }
   useEffect(() => () => { if (kbT.current) window.clearTimeout(kbT.current); setKb(false) }, [])
+  /* Android "orqaga" tugmasi klaviaturani yopadi, lekin maydon fokusda qoladi
+     (blur kelmaydi) — navbar yashirinib qolardi. Ekran balandligi qaytsa
+     klaviatura yopilgan hisoblanadi va navbar yana chiqadi. */
+  useEffect(() => {
+    if (!open) return
+    const vv = window.visualViewport
+    const h = () => vv?.height ?? window.innerHeight
+    let min = h()
+    const f = () => {
+      const now = h()
+      if (now < min) { min = now; setKb(true) }
+      else if (now - min > 120) { setKb(false); min = now }
+    }
+    ;(vv ?? window).addEventListener('resize', f)
+    return () => (vv ?? window).removeEventListener('resize', f)
+  }, [open])
 
   /* Faol chip FAQAT foydalanuvchi chipta bosganda stripdagi joyiga
      tekislanadi. Skroll bilan bo'lim almashganda qator UMUMAN siljimaydi:

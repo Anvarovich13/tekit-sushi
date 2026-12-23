@@ -5,7 +5,7 @@ import { handleGroupConfirm } from './_order_group.js';
 // Foydalanuvchi ismi HTML xabar ichiga qo'yiladi: maxsus belgilar zararsizlantiriladi
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const TOKEN = process.env.BOT_TOKEN || '';
-const WEBAPP_URL = process.env.WEBAPP_URL || 'https://app.tekit.uz/';
+const WEBAPP_URL = process.env.WEBAPP_URL || 'https://tekit.uz/';
 
 
 const T = {
@@ -204,7 +204,7 @@ async function handleUpdate(u) {
         await upsertUser(from.id, from.first_name || 'Siz', from.username);
         const p = getPool();
         if (p) { try { await p.query(`UPDATE bot_users SET role='admin' WHERE tg_id=$1`, [from.id]); } catch {} }
-        const adminUrl = (process.env.WEBAPP_URL || 'https://app.tekit.uz/').replace(/\/?$/, '/') + 'admin';
+        const adminUrl = (process.env.WEBAPP_URL || 'https://tekit.uz/').replace(/\/?$/, '/') + 'admin';
         return api('sendMessage', { chat_id: chat.id, text: tr.adminOk, reply_markup: { inline_keyboard: [[{ text: tr.adminBtn, web_app: { url: adminUrl } }]] } });
       }
       const r = await api('sendMessage', { chat_id: chat.id, text: tr.adminErr });

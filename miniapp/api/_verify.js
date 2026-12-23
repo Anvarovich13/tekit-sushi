@@ -185,7 +185,7 @@ export async function recordFail(req, key, windowMs = 15 * 60 * 1000) {
 
 function originOf(u) { try { return new URL(u).origin; } catch { return ''; } }
 export const APP_ORIGIN = process.env.WEBAPP_ORIGIN
-  || originOf(process.env.APP_ORIGIN) || originOf(process.env.WEBAPP_URL) || 'https://app.tekit.uz';
+  || originOf(process.env.APP_ORIGIN) || originOf(process.env.WEBAPP_URL) || 'https://tekit.uz';
 export function cors(res, methods = 'GET, POST, OPTIONS') {
   res.setHeader('Access-Control-Allow-Origin', APP_ORIGIN);
   res.setHeader('Access-Control-Allow-Methods', methods);

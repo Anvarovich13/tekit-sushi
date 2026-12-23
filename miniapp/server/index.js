@@ -41,6 +41,21 @@ app.use((req, res, next) => {
   next();
 });
 
+/* Yagona manzil: www. va app. orqali ochilgan SAHIFA asosiy domenga (APP_ORIGIN,
+   https://tekit.uz) o'tkaziladi. Savat, sevimlilar va kirish sessiyasi har bir
+   manzilda ALOHIDA saqlanadi — ikki manzil bo'lsa ma'lumot "yo'qolgandek" ko'rinardi.
+   Faqat sahifalar: /api, bot webhooki va fayllar (eski ochiq oynalar uchun)
+   avvalgidek ishlayveradi. */
+let mainOrigin = '', mainHost = '';
+try { const u = new URL(process.env.APP_ORIGIN || process.env.WEBAPP_URL || ''); mainOrigin = u.origin; mainHost = u.hostname; } catch {}
+app.use((req, res, next) => {
+  const host = String(req.headers.host || '').split(':')[0].toLowerCase();
+  if (!mainHost || (host !== `www.${mainHost}` && host !== `app.${mainHost}`)) return next();
+  if ((req.method !== 'GET' && req.method !== 'HEAD') || /^\/(api|telegram|assets)(\/|$)/.test(req.path) || path.extname(req.path)) return next();
+  res.setHeader('Cache-Control', 'no-cache');
+  res.redirect(302, mainOrigin + '/' + req.originalUrl.replace(/^\/+/, ''));
+});
+
 // Vercel JSON tanani o'zi parse qiladi — shu yerda ham xuddi shunday
 app.use(express.json({ limit: '2mb' }));
 
