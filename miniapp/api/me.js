@@ -255,7 +255,7 @@ async function handleCustomer(req, res, type) {
       }
       const code = genOtp();
       const sent = await sendSms(phone, known ? LOGIN_TEXT(code) : OTP_TEXT(code));
-      if (!sent?.sent) return res.status(502).json({ ok: false, error: 'sms_failed', reason: sent?.reason || null, detail: sent?.detail || null });
+      if (!sent?.sent) return res.status(502).json({ ok: false, error: sent?.reason === 'rejected' ? 'sms_rejected' : 'sms_failed', reason: sent?.reason || null, detail: sent?.detail || null });
       await p.query(
         `INSERT INTO otp_codes (phone, code_hash, expires_at, attempts, requested_at, sends)
          VALUES ($1,$2, now() + make_interval(secs => $3), 0, now(), $4)

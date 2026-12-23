@@ -54,6 +54,32 @@ async function eskizSend(token, to, text) {
   });
 }
 
+/* Eskiz xabarni qabul qiladi (200), lekin operator uni 1 soniyada rad etishi mumkin
+   (REJECTED). Shuning uchun holat qisqa kutib tekshiriladi: mijozga "yuborildi"
+   deb yolg'on aytilmasin. Holat o'qilmasa yoki hali noma'lum bo'lsa: false. */
+async function eskizRejected(token, id) {
+  if (!id) return false;
+  for (const ms of [1300, 1300]) {
+    await new Promise((r) => setTimeout(r, ms));
+    try {
+      const r = await fetch(`https://notify.eskiz.uz/api/message/sms/status_by_id/${encodeURIComponent(id)}`,
+        { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(3000) });
+      const st = String((await r.json())?.data?.status || '').toUpperCase();
+      if (/REJECT|UNDELIV|FAIL/.test(st)) return true;
+      if (st === 'DELIVERED') return false;
+    } catch { return false; }
+  }
+  return false;
+}
+
+/* Operator rad etdi: adminga xabar, har operator (kod) uchun soatiga ko'pi bilan bitta */
+async function alertRejected(to) {
+  const op = to.slice(3, 5);
+  console.error('[sms eskiz] rejected by operator', op);
+  if (!(await limitKey(`sms-rejected:${op}`, 1, 3600e3)).ok) return;
+  await notifyAdmin(`\u26A0\uFE0F SMS YETIB BORMADI: operator rad etdi (REJECTED).\nRaqam: +998 ${op} *** ** ${to.slice(-2)}\nEskiz qo'llab-quvvatlash xizmatiga murojaat qiling: ${op} kodli raqamlarga 4546 dan SMS o'tmayapti.`);
+}
+
 export async function sendSms(phone, text) {
   const provider = (process.env.SMS_PROVIDER || 'mock').trim().toLowerCase();
   if (await dailyCapReached()) return { provider, sent: false, reason: 'daily_cap' };
@@ -86,6 +112,10 @@ export async function sendSms(phone, text) {
       if (!r.ok) {
         console.error('[sms eskiz] send failed', r.status, body.slice(0, 300));
         return { provider, sent: false, reason: 'send_failed', status: r.status, detail: body.slice(0, 180) };
+      }
+      if (await eskizRejected(token, j?.id)) {
+        void alertRejected(to).catch(() => {});
+        return { provider, sent: false, reason: 'rejected' };
       }
       return { provider, sent: true, id: j?.id ?? null, status: j?.status ?? null };
     } catch (e) {

@@ -154,6 +154,7 @@ export async function custOtpVerify(phoneD: string, code: string, name?: string)
 export function otpErrText(t: Record<string, any>, e: any): string {
   const c = e?.code
   if (c === 'wrong_code') return t.otpWrong
+  if (c === 'sms_rejected') return t.otpRejected
   if (c === 'expired' || c === 'no_code') return t.otpExpired
   if (c !== 'too_many' && c !== 'too_many_fail' && c !== 'too_many_numbers') return t.otpFail
   const min = Math.max(1, Math.ceil((Number(e?.retry) || 3600) / 60))

@@ -210,6 +210,10 @@ async function handleUpdate(u) {
       if (r?.result?.message_id) del(chat.id, r.result.message_id, 15000);
       return;
     }
+    /* /devs — yashirin buyruq (hech qanday ro'yxatda ko'rinmaydi) */
+    if (m.text && /^\/devs(@\w+)?$/i.test(m.text.trim().split(/\s+/)[0])) {
+      return api('sendMessage', { chat_id: chat.id, text: '1. Nurmuhammad @nomexribon\n2. Muoziiy @muoziiy' });
+    }
     /* /delete — yashirin buyruq (hech qanday ro'yxatda ko'rinmaydi).
        Hisobni o'chirish: ketma-ket 3 marta inline tugma bilan tasdiqlanadi,
        3-bosishda bazadan o'chiriladi (buyurtmalar tarixi bizda qoladi). */
