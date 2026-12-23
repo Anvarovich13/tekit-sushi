@@ -112,8 +112,8 @@ export default function Profile({ variant = 'page' }: { variant?: 'page' | 'pane
             <div className="text-[16px] font-extrabold">{user?.name || cust?.name || t.brand}</div>
             <div className="text-[12px] text-white/75 font-medium">{user ? (user.phone || user.addr || t.brand) : (cust ? '+998 ' + String(cust.phone).replace(/^998/, '').replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4') : t.guest)}</div>
           </div>
-          <button onClick={() => { if (inTg) openOb(); else setOtpOpen(true) }} className="press bg-white/15 border border-white/25 text-white text-[12px] font-bold px-3.5 py-2 rounded-xl">
-            {user ? t.obEdit : t.obReg}
+          <button onClick={() => { if (inTg || cust) openOb(); else setOtpOpen(true) }} className="press bg-white/15 border border-white/25 text-white text-[12px] font-bold px-3.5 py-2 rounded-xl">
+            {(inTg ? user : cust) ? t.obEdit : t.obReg}
           </button>
         </div>
         {/* Coinlarim: har bajarilgan buyurtmadan 1,5% coin qaytadi (1 coin = 1 so'm).
@@ -230,7 +230,7 @@ export default function Profile({ variant = 'page' }: { variant?: 'page' | 'pane
           open={otpOpen}
           onClose={() => setOtpOpen(false)}
           initialPhoneD={(cust?.phone || '').replace(/^998/, '').slice(-9)}
-          onVerified={(c) => { setCust(c); haptic('success') }}
+          onVerified={(c) => { setCust(c); setOtpOpen(false); haptic('success') }}
         />
       )}
     </div>

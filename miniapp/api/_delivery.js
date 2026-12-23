@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import https from 'https';
 import { getPool } from './_db.js';
 import { safeEqual } from './_verify.js';
+import { notifyAdmin } from './_notify.js';
 
 /* Manzil tafsilotlaridan (orders.addr_details) haydovchi uchun bitta izoh satri.
    Buyurtma yaratishda ham, kechiktirilgan taksi chaqiruvida ham ishlatiladi. */
@@ -110,7 +111,7 @@ async function tmCall(method, params = {}, opts = {}) {
     return { ok: Number(j.code ?? -1) === 0, body: j };
   } catch (e) {
     console.error('tm api', method, e?.message);
-    return { ok: false, body: {} };
+    return { ok: false, body: {}, error: e?.message || 'network' };
   }
 }
 
@@ -208,8 +209,9 @@ export async function createDelivery(order) {
       };
       const r = await tmCall('create_order2', params);
       if (r.unconfigured) return { provider, status: 'unconfigured' };
-      if (!r.ok) return { provider, status: 'error', raw: r.body };
+      if (!r.ok) return { provider, status: 'error', raw: r.body, error: r.error };
       const oid = tmOrderId(r.body);
+      if (oid == null) return { provider, status: 'error', raw: r.body, error: 'javobda buyurtma raqami yo\u2018q' };
       return { provider, status: 'dispatched', external_id: oid != null ? String(oid) : null, raw: r.body };
     }
     if (provider === 'noor') {
@@ -235,9 +237,36 @@ export async function createDelivery(order) {
     }
   } catch (e) {
     console.error(`delivery ${provider}`, e?.message);
-    return { provider, status: 'error' };
+    return { provider, status: 'error', error: e?.message };
   }
   return { provider: 'own', status: 'manual' };
+}
+
+/* Taksi nega chaqirilmaganini odam o'qiydigan matnga aylantiradi.
+   TM javobi: { code, descr }. Tarmoq xatosida descr bo'lmaydi. */
+export function taxiErrorText(d) {
+  if (d?.status === 'unconfigured') return 'Millennium sozlamalari kiritilmagan';
+  const b = d?.raw && typeof d.raw === 'object' ? d.raw : {};
+  const parts = [];
+  if (b.code != null && Number(b.code) !== 0) parts.push(`kod ${b.code}`);
+  if (b.descr && Number(b.code) !== 0) parts.push(String(b.descr));
+  if (d?.error) parts.push(String(d.error));
+  return (parts.join(': ') || 'Millennium sababini aytmadi').slice(0, 300);
+}
+
+/* Taksi chaqirilmadi: sabab bazaga yoziladi (admin panelda ko'rinadi).
+   alert=true bo'lsa adminga Telegram xabari ham ketadi. */
+export async function saveTaxiError(orderId, d, { alert = false } = {}) {
+  const reason = taxiErrorText(d);
+  console.error('taxi dispatch', orderId, d?.status, reason);
+  await getPool().query(
+    `UPDATE orders SET delivery_data = COALESCE(delivery_data,'{}'::jsonb) || $2::jsonb WHERE id = $1`,
+    [orderId, JSON.stringify({ taxi_error: reason, taxi_error_at: new Date().toISOString() })],
+  ).catch((e) => console.error('taxi error save', orderId, e?.message));
+  if (alert) {
+    await notifyAdmin(`\u{1F6AB}\u{1F695} Buyurtma #${orderId}: TAKSI CHAQIRILMADI.\nSabab: ${reason}\nTaksini qo'lda chaqiring.`).catch(() => {});
+  }
+  return reason;
 }
 
 // Millennium: taksi to'lovdan MILLENNIUM_DISPATCH_DELAY_MINUTES (default 7) daqiqa

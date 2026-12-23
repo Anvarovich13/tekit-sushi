@@ -165,13 +165,13 @@ export default function LoginModal({ open, onClose, initialPhoneD, onVerified }:
                 onInput={onPhInput}
                 onChange={onPhInput}
                 type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="998 90 123 45 67"
-                className="w-full bg-[var(--panel)] border border-navy-line rounded-xl px-3.5 py-3 text-[15px] font-semibold tracking-wide outline-none focus:border-navy"
+                className="w-full bg-[var(--panel)] border border-navy-line rounded-2xl px-3.5 py-3.5 text-[15px] font-semibold tracking-wide outline-none focus:border-[var(--acc)]"
               />
               {err ? <p className="mt-2 text-[12.5px] font-bold text-red-600">{err}</p> : null}
               <button
                 disabled={!okPh(phone) || busy}
                 onClick={sendCode}
-                className="mt-4 w-full bg-[var(--acc-on-dark)] text-white text-[14.5px] font-extrabold rounded-xl py-3 disabled:opacity-50 cursor-pointer disabled:cursor-default"
+                className="mt-4 w-full bg-[var(--btn)] text-[var(--btn-ink)] text-[15px] font-extrabold rounded-2xl py-3.5 disabled:opacity-50 cursor-pointer disabled:cursor-default"
               >
                 {busy ? '…' : t.obNext}
               </button>
@@ -187,13 +187,13 @@ export default function LoginModal({ open, onClose, initialPhoneD, onVerified }:
                 onInput={onCodeInput}
                 onChange={onCodeInput}
                 inputMode="numeric" autoComplete="one-time-code" placeholder="––––––"
-                className="mt-3 w-full bg-[var(--panel)] border border-navy-line rounded-xl px-3.5 py-3 text-[18px] font-extrabold tracking-[8px] text-center outline-none focus:border-navy"
+                className="mt-3 w-full bg-[var(--panel)] border border-navy-line rounded-2xl px-3.5 py-3.5 text-[18px] font-extrabold tracking-[8px] text-center outline-none focus:border-[var(--acc)]"
               />
               {err ? <p className="mt-2 text-[12.5px] font-bold text-red-600">{err}</p> : null}
               <button
                 disabled={busy || code.length !== 6}
                 onClick={verify}
-                className="mt-4 w-full bg-[var(--acc-on-dark)] text-white text-[14.5px] font-extrabold rounded-xl py-3 disabled:opacity-50 cursor-pointer disabled:cursor-default"
+                className="mt-4 w-full bg-[var(--btn)] text-[var(--btn-ink)] text-[15px] font-extrabold rounded-2xl py-3.5 disabled:opacity-50 cursor-pointer disabled:cursor-default"
               >
                 {busy ? '…' : t.otpVerifyBtn}
               </button>

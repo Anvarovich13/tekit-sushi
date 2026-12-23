@@ -162,6 +162,9 @@ function Body() {
                     <span>{o.delivery_status}{o.delivery_provider && o.delivery_provider !== 'own' ? ` · ${o.delivery_provider}` : ''}{o.delivery_provider && o.delivery_provider !== 'own' && o.delivery_external_id ? ` · taxi ${o.delivery_external_id}` : ''}</span>
                   </div>
                 )}
+                {dd.taxi_error && !o.delivery_external_id && (
+                  <div className="flex gap-1.5 text-red-600 font-bold"><span>🚫</span><span>Taksi chaqirilmadi: {dd.taxi_error}</span></div>
+                )}
                 {crew && (
                   <div className="flex gap-1.5"><span>🚕</span>
                     <span>{crew}{dd.driver_phone ? <> · <a href={`tel:${dd.driver_phone}`} className="underline">{dd.driver_phone}</a></> : null}</span>

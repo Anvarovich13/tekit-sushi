@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { getPool } from './_db.js';import { createDelivery, cancelDelivery } from './_delivery.js';
+import { getPool } from './_db.js';import { createDelivery, cancelDelivery, addrNoteFrom, saveTaxiError } from './_delivery.js';
 import { reorderAbortedTaxi } from './_webhook_delivery.js';
 import { notifyUser } from './_notify.js';
 import { tgUserFrom, cors, failGuard, recordFail, safeEqual, rateLimit } from './_verify.js';
@@ -528,11 +528,28 @@ export default async (req, res) => {
         const prov = (process.env.DELIVERY_PROVIDER || 'own').trim().toLowerCase();
         if (st === 'confirmed' && prov !== 'own') {
           try {
-            const orow = (await P.query('SELECT id, name, phone, address, note, total, status_note FROM orders WHERE id=$1', [id])).rows[0];
-            const d = await createDelivery(orow);
-            if (d.provider !== 'own') {
-              await P.query('UPDATE orders SET delivery_external_id=$1, delivery_status=$2 WHERE id=$3',
-                [d.external_id ? String(d.external_id) : null, d.status, id]);
+            /* Faqat yetkazib berish va hali taksisi yo'q buyurtma: olib ketishga taksi
+               kerak emas, chaqirilgani ustiga ikkinchisi ham chaqirilmasin. */
+            const orow = (await P.query(
+              `SELECT id, name, phone, address, note, total, status_note, to_jsonb(orders)->'addr_details' AS addr_details
+                 FROM orders WHERE id=$1 AND delivery_type='delivery' AND COALESCE(delivery_external_id,'') = ''`, [id])).rows[0];
+            if (orow) {
+              orow.addr_note = addrNoteFrom(orow.addr_details);
+              const d = await createDelivery(orow);
+              if (d.external_id) {
+                await P.query(
+                  `UPDATE orders SET delivery_external_id=$1, delivery_status=$2,
+                          delivery_data = (COALESCE(delivery_data,'{}'::jsonb) - 'taxi_error' - 'taxi_error_at') || $4::jsonb WHERE id=$3`,
+                  [String(d.external_id), d.status, id, JSON.stringify({ taxi_at: new Date().toISOString() })]);
+              } else if (d.provider === 'millennium') {
+                /* Chaqirilmadi: navbat (server/index.js) yana 5 marta urinadi,
+                   baribir bo'lmasa sababi bilan adminga xabar ketadi. */
+                await saveTaxiError(id, d);
+                await P.query(
+                  `UPDATE orders SET delivery_status=NULL, taxi_attempts=0, dispatch_at=now() + interval '30 seconds' WHERE id=$1`, [id]);
+              } else if (d.provider !== 'own') {
+                await P.query('UPDATE orders SET delivery_status=$1 WHERE id=$2', [d.status, id]);
+              }
             }
           } catch (de) { console.error('delivery dispatch', de?.message); }
         }

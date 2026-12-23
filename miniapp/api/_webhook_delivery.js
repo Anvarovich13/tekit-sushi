@@ -1,6 +1,6 @@
 import { getPool } from './_db.js';
 import { cors } from './_verify.js';
-import { checkDeliveryWebhookSecret, createDelivery } from './_delivery.js';
+import { checkDeliveryWebhookSecret, createDelivery, saveTaxiError } from './_delivery.js';
 import { notifyUser, notifyAdmin } from './_notify.js';
 import { onOrderDone, onOrderCancelled, earnOrderCoins } from './_coins.js';
 
@@ -163,7 +163,7 @@ export async function reorderAbortedTaxi(pool, row, payload, cause = 'aborted') 
       return { ok: true, reordered: true, external_id: r.external_id, attempt: n + 1 };
     }
     /* TM javobi dispatched bo'lmadi (error/unconfigured) — bekor yo'liga o'tamiz. */
-    return giveUp('tm-' + (r && r.status ? r.status : 'error'));
+    return giveUp(await saveTaxiError(row.id, r));
   } catch (e) {
     console.error('delivery reorder', row.id, e?.message);
     return giveUp('error');

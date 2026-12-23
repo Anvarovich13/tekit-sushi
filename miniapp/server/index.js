@@ -17,7 +17,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { recordReviewClick } from '../api/_reviews.js';
 import { getPool } from '../api/_db.js';
-import { createDelivery, addrNoteFrom } from '../api/_delivery.js';
+import { createDelivery, addrNoteFrom, saveTaxiError } from '../api/_delivery.js';
 import { checkIikoOrders } from '../api/_iiko.js';
 import { pollDeliveryStates, noDriverWatchdog } from '../api/_delivery_poll.js';
 
@@ -122,6 +122,7 @@ if (fs.existsSync(distDir)) {
 // oshxona tayyorlaganda yetib keladi. Bazada saqlanadi — server qayta ishga
 // tushsa ham navbat yo'qolmaydi. 5 martadan keyin to'xtaydi (admin panelda qo'lda).
 const TAXI_POLL_MS = 30000;
+const TAXI_MAX_TRIES = 5;
 let taxiBusy = false;
 setInterval(async () => {
   if (taxiBusy) return;
@@ -131,11 +132,12 @@ setInterval(async () => {
     if (provider === 'millennium') {
       const due = await getPool().query(
         `SELECT id, address, phone, name, note, status_note, total,
-                to_jsonb(orders)->'addr_details' AS addr_details FROM orders
+                to_jsonb(orders)->'addr_details' AS addr_details, taxi_attempts FROM orders
          WHERE delivery_type='delivery' AND delivery_status IS NULL
+           AND COALESCE(status,'new') NOT IN ('cancelled','done')
            AND delivery_external_id IS NULL
            AND dispatch_at IS NOT NULL AND dispatch_at <= now()
-           AND taxi_attempts < 5
+           AND taxi_attempts < ${TAXI_MAX_TRIES}
          ORDER BY dispatch_at LIMIT 5`);
       for (const o of due.rows) {
         try {
@@ -145,16 +147,17 @@ setInterval(async () => {
             /* taxi_at: kuryer kuzatuvi (no-driver watchdog) shu vaqtdan hisoblaydi. */
             await getPool().query(
               `UPDATE orders SET delivery_external_id=$1, delivery_status=$2, status_at=now(),
-                      delivery_data = COALESCE(delivery_data,'{}'::jsonb) || $3::jsonb
+                      delivery_data = (COALESCE(delivery_data,'{}'::jsonb) - 'taxi_error' - 'taxi_error_at') || $3::jsonb
                  WHERE id=$4`,
               [String(d.external_id), d.status, JSON.stringify({ taxi_at: new Date().toISOString() }), o.id]);
           } else {
             await getPool().query('UPDATE orders SET taxi_attempts = taxi_attempts + 1 WHERE id=$1', [o.id]);
-            console.error('taxi dispatch', o.id, d.status, d.raw ? JSON.stringify(d.raw).slice(0, 300) : '');
+            /* Oxirgi urinish ham o'tmasa adminga xabar: avval jim to'xtab qolardi. */
+            await saveTaxiError(o.id, d, { alert: Number(o.taxi_attempts || 0) + 1 >= TAXI_MAX_TRIES });
           }
         } catch (e) {
           await getPool().query('UPDATE orders SET taxi_attempts = taxi_attempts + 1 WHERE id=$1', [o.id]).catch(() => {});
-          console.error('taxi dispatch error', o.id, e?.message);
+          await saveTaxiError(o.id, { status: 'error', error: e?.message }, { alert: Number(o.taxi_attempts || 0) + 1 >= TAXI_MAX_TRIES });
         }
       }
     }

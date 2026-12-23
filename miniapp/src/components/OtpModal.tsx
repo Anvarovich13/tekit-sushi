@@ -72,14 +72,14 @@ export default function OtpModal({ open, onClose, phoneD, name, onVerified }: {
         inputMode="numeric"
         autoComplete="one-time-code"
         placeholder="––––––"
-        className="mt-3 w-full bg-[var(--panel)] border border-navy-line rounded-xl px-3.5 py-3 text-[18px] font-extrabold tracking-[8px] text-center outline-none focus:border-navy"
+        className="mt-3 w-full bg-[var(--panel)] border border-navy-line rounded-2xl px-3.5 py-3.5 text-[18px] font-extrabold tracking-[8px] text-center outline-none focus:border-[var(--acc)]"
       />
       {dev ? <p className="mt-2 text-[12px] font-bold text-[var(--mut2)]">{t.otpDevCode.replace('{code}', dev)}</p> : null}
       {err ? <p className="mt-2 text-[12.5px] font-bold text-red-600">{err}</p> : null}
       <button
         disabled={busy || code.length !== 6}
         onClick={verify}
-        className="mt-4 w-full bg-[var(--acc-on-dark)] text-white text-[14.5px] font-extrabold rounded-xl py-3 disabled:opacity-50 cursor-pointer disabled:cursor-default"
+        className="mt-4 w-full bg-[var(--btn)] text-[var(--btn-ink)] text-[15px] font-extrabold rounded-2xl py-3.5 disabled:opacity-50 cursor-pointer disabled:cursor-default"
       >
         {busy ? '…' : t.otpVerifyBtn}
       </button>
