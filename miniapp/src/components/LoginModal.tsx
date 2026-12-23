@@ -74,7 +74,7 @@ export default function LoginModal({ open, onClose, initialPhoneD, onVerified }:
         if (j.verified && j.customer) { onVerified(j.customer); return }
         setWait(j.wait || 60)
       }
-      catch { if (!dead) setErr(t.otpFail) }
+      catch (e: any) { if (!dead) setErr(e?.code === 'too_many' ? t.otpTooMany : t.otpFail) }
     })()
     return () => { dead = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -112,11 +112,11 @@ export default function LoginModal({ open, onClose, initialPhoneD, onVerified }:
     try {
       const j = await custOtpRequest(to9(phone))
       /* Avval ro'yxatdan o'tgan raqam: OTPsiz darhol kiradi. */
-      if (j.verified && j.customer) { onVerified(j.customer); return }
+      if (j.verified && j.customer) { setBusy(false); onVerified(j.customer); return }
       setWait(j.wait || 60)
       setCode(''); setStep('code')
       haptic('success')
-    } catch { setErr(t.otpFail) }
+    } catch (e: any) { setErr(e?.code === 'too_many' ? t.otpTooMany : t.otpFail) }
     setBusy(false)
   }
 
@@ -202,7 +202,7 @@ export default function LoginModal({ open, onClose, initialPhoneD, onVerified }:
                 onClick={async () => {
                   if (!okPh(phone) || busy) return
                   setErr('')
-                  try { const j = await custOtpRequest(to9(phone)); setWait(j.wait || 60) } catch { setErr(t.otpFail) }
+                  try { const j = await custOtpRequest(to9(phone)); setWait(j.wait || 60) } catch (e: any) { setErr(e?.code === 'too_many' ? t.otpTooMany : t.otpFail) }
                 }}
                 className="mt-3 w-full text-center text-[12.5px] font-bold text-[var(--mut2)] disabled:opacity-50 cursor-pointer disabled:cursor-default"
               >

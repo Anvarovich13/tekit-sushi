@@ -14,6 +14,8 @@ const SECRET =
   '';
 
 export const CUST_COOKIE = 'tk-cust';
+/* 2: kodsiz berilgan eski sessiyalar (2026-12-23 gacha) bekor qilingan */
+const TOKEN_V = 2;
 const MAX_AGE = 180 * 24 * 3600; // token ichki muddati (zaxira); cookiening o'zi sessiya cookie
 
 /* +998 90 123 45 67 / 998901234567 / 901234567 -> 998901234567.
@@ -32,7 +34,7 @@ function sign(payload) {
 export function custEnabled() { return !!SECRET; }
 
 export function makeCustToken(phone) {
-  const payload = Buffer.from(JSON.stringify({ ph: phone, exp: Math.floor(Date.now() / 1000) + MAX_AGE })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ v: TOKEN_V, ph: phone, exp: Math.floor(Date.now() / 1000) + MAX_AGE })).toString('base64url');
   return `${payload}.${sign(payload)}`;
 }
 
@@ -47,7 +49,7 @@ export function readCust(req) {
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
   try {
     const d = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    if (!d?.ph || !d?.exp || Date.now() / 1000 > Number(d.exp)) return null;
+    if (d?.v !== TOKEN_V || !d?.ph || !d?.exp || Date.now() / 1000 > Number(d.exp)) return null;
     return { phone: d.ph };
   } catch { return null; }
 }

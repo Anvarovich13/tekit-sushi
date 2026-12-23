@@ -363,11 +363,14 @@ export default async (req, res) => {
     try { cCfg = await coinCfg(pool); } catch (ce) { console.error('coins cfg', ce?.message); }
     const coinsWanted = Math.max(0, Math.min(cCfg.maxPerOrder, Math.round(Number(o.coins_to_use) || 0)));
     /* Coin hisobi: Telegram sessiyasida tasdiqlangan tg_id; web (OTP) sessiyasida
-       telefon raqam bo'yicha topilgan hisob. Hisob topilmasa coinlar
+       sessiyadagi telefon raqam bo'yicha topilgan hisob. Hisob topilmasa coinlar
        qo'llanmaydi (buyurtma coinlarsiz davom etadi). */
     let coinAcct = tgId ? String(tgId) : null;
-    if (!coinAcct && phone) {
-      try { coinAcct = await resolveCoinAccount(pool, { phone, create: false }); }
+    /* Faqat kod bilan tasdiqlangan sessiya raqami: formaga yozilgan raqam bilan
+       birovning coinlarini ishlatib bo'lmasin. */
+    const coinPhone = readCust(req)?.phone;
+    if (!coinAcct && coinPhone) {
+      try { coinAcct = await resolveCoinAccount(pool, { phone: coinPhone, create: false }); }
       catch (re) { console.error('coins resolve', re?.message); }
     }
     if (coinsWanted > 0) {

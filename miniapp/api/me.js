@@ -8,7 +8,7 @@
 // SMS_PROVIDER=mock + SMS_MOCK_ECHO=1 bo'lgagina kod javobda qaytadi (dev_code) — faqat test uchun.
 import { getPool } from './_db.js';
 import { ensureCoinsSchema, resolveCoinAccount, coinCfg, phoneDigits } from './_coins.js';
-import { tgUserFrom, cors, rateLimit, failGuard, recordFail } from './_verify.js';
+import { tgUserFrom, cors, rateLimit, rateLimitKey, failGuard, recordFail } from './_verify.js';
 import { sendSms } from './_sms.js';
 import {
   normPhone, custEnabled, makeCustToken, readCust, custCookieHeader, custClearHeader,
@@ -21,9 +21,9 @@ const RESEND_COOLDOWN = 60;     // qayta yuborish oralig'i, sekund
 const MAX_VERIFY_ATTEMPTS = 5;  // bitta kodga urinishlar
 /* Eskiz faqat kabinetda TASDIQLANGAN shablonga harfma-harf mos matnni yuboradi.
    Tasdiqlangan shablon (#105809): "Tekit Sushi saytida ro'yxatdan o'tish uchun tasdiqlash kodi: #code#".
-   OTP faqat yangi raqamlarga ketadi (avval ro'yxatdan o'tgan raqam SMS'siz tizimga kiradi),
-   shuning uchun shu ro'yxatdan o'tish shabloni ishlatiladi. Kod o'rniga #code# ga kod qo'yiladi. */
+   Yangi raqamga ro'yxatdan o'tish matni, avval ro'yxatdan o'tganga kirish matni (#105795) ketadi. */
 const OTP_TEXT = (code) => `Tekit Sushi saytida ro'yxatdan o'tish uchun tasdiqlash kodi: ${code}`;
+const LOGIN_TEXT = (code) => `Tekit Sushi ilovasiga kirish uchun tasdiqlash kodi: ${code}`;
 
 function ipOf(req) {
   return String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
@@ -179,39 +179,31 @@ async function handleCustomer(req, res, type) {
 
   if (type === 'otp-request') {
     if (!phone) return res.status(400).json({ ok: false, error: 'bad_phone' });
-    /* Ega qarori (2026-12-22, hammasi test foydalanuvchilar): telefon raqami
-       faqat BIR MARta so'raladi. Avval ro'yxatdan o'tgan raqam (customers
-       jadvalida bor) SMS/OTP o'tkazilmasdan darhol tizimga kiritiladi —
-       sessiya cookie shu yerda beriladi. Yangi raqam uchun oddiy
-       ro'yxatdan o'tish (SMS kod) bir marta ishlaydi va u ham keyin
-       qayta so'ralmaydi. Kod tekshiruvi faqat yangi raqamlarda qoladi. */
+    /* Kod DOIM so'raladi: faqat raqamni bilish hisobga kirish uchun yetarli emas.
+       Ikkita istisno, ikkalasida ham shu odam shu raqamni kod bilan tasdiqlagan:
+       (1) brauzerda shu raqamning amaldagi sessiyasi bor;
+       (2) imzolangan Telegram foydalanuvchisi shu raqamni avval tasdiqlagan
+           (customers.tg_id faqat otp-verify'da yoziladi). */
+    let known = false;
     try {
-      /* Belgilangan raqam: (1) web ro'yxatidan o'tgan (customers) yoki
-         (2) bot_users'da telefon tasdiqlangan (phone_verified_at). Telefon
-         bazada xil formatda turishi mumkin (+998..., 998..., 9 xona),
-         shuning uchun faqat raqamlarni solishtiramiz (oxirgi 9 xona). */
-      const known = await getPool().query(
-        `SELECT 1 FROM customers WHERE phone = $1
-         UNION ALL
-         SELECT 1 FROM bot_users
-          WHERE phone IS NOT NULL AND phone_verified_at IS NOT NULL
-            AND right(regexp_replace(phone, '[^0-9]', '', 'g'), 9) = right($1, 9)
-         LIMIT 1`, [phone]);
-      if (known.rows[0]) {
+      const row = (await getPool().query('SELECT name, tg_id FROM customers WHERE phone = $1', [phone])).rows[0];
+      known = !!row;
+      const tg = tgUserFrom(req);
+      if (row && (readCust(req)?.phone === phone || (tg?.id && String(row.tg_id || '') === String(tg.id)))) {
         res.setHeader('Set-Cookie', custCookieHeader(makeCustToken(phone)));
         await getPool().query('UPDATE customers SET last_seen_at = now() WHERE phone = $1', [phone]);
-        return res.status(200).json({ ok: true, verified: true, customer: { phone } });
+        return res.status(200).json({ ok: true, verified: true, customer: { phone, name: row.name || null } });
       }
-    } catch (ke) { /* DB xatosi — oddiy OTP oqimiga o'tamiz */ }
+    } catch (ke) { console.error('otp known', ke?.message); /* oddiy kod oqimiga o'tamiz */ }
     /* Spimga qarshi: har bir yo'nalish o'z chegarasi bilan. Hujumchi brauzerda
        raqamni almashtirib SMS yig'ishi mumkinligi uchun IP limiti birinchi
-       tekshiriladi va soatlik (6) + kunlik (20) ikkala oynada hisoblanadi;
-       bir xil raqamga esa soatiga 3 va sutkada 6 SMS. Shu tartibda IP bloki
+       tekshiriladi va soatlik (12) + kunlik (40) ikkala oynada hisoblanadi;
+       bir xil raqamga esa soatiga 4 va sutkada 8 SMS (qaysi IP'dan bo'lmasin). Shu tartibda IP bloki
        raqamning oqilona limitini yemaydi. */
-    if (!(await rateLimit(req, `otp-req-ip:${ipOf(req)}`, 6, 3600e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 3600 });
-    if (!(await rateLimit(req, `otp-req-ip-day:${ipOf(req)}`, 20, 86400e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 86400 });
-    if (!(await rateLimit(req, `otp-req:${phone}`, 3, 3600e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 3600 });
-    if (!(await rateLimit(req, `otp-req-day:${phone}`, 6, 86400e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 86400 });
+    if (!(await rateLimit(req, `otp-req-ip:${ipOf(req)}`, 12, 3600e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 3600 });
+    if (!(await rateLimit(req, `otp-req-ip-day:${ipOf(req)}`, 40, 86400e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 86400 });
+    if (!(await rateLimitKey(`otp-req:${phone}`, 4, 3600e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 3600 });
+    if (!(await rateLimitKey(`otp-req-day:${phone}`, 8, 86400e3))) return res.status(429).json({ ok: false, error: 'too_many', retry: 86400 });
     const p = getPool();
     try {
       const prev = await p.query('SELECT requested_at FROM otp_codes WHERE phone = $1', [phone]);
@@ -219,7 +211,7 @@ async function handleCustomer(req, res, type) {
       const wait = Math.ceil((last + RESEND_COOLDOWN * 1000 - Date.now()) / 1000);
       if (wait > 0) return res.status(200).json({ ok: true, wait }); // kod allaqachon jo'natilgan
       const code = genOtp();
-      const sent = await sendSms(phone, OTP_TEXT(code));
+      const sent = await sendSms(phone, known ? LOGIN_TEXT(code) : OTP_TEXT(code));
       if (!sent?.sent) return res.status(502).json({ ok: false, error: 'sms_failed', reason: sent?.reason || null, detail: sent?.detail || null });
       await p.query(
         `INSERT INTO otp_codes (phone, code_hash, expires_at, attempts, requested_at)
