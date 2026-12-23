@@ -57,6 +57,16 @@ export function startSessionWatch() {
   setInterval(touch, 5 * 60 * 1000)
 }
 
+/* Admin paneldan chiqish (brauzer): server cookie'si va tab'dagi kalit/kesh */
+export async function adminLogout(): Promise<boolean> {
+  try {
+    const r = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'logout' }) })
+    if (!r.ok) return false
+  } catch { return false }
+  adminKeyClear(); adminOkClear(); adminDataClear()
+  return true
+}
+
 const TZ = 'Asia/Tashkent'
 export function fmtDT(d: string | Date): string {
   try {

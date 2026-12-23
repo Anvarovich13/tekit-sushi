@@ -103,6 +103,7 @@ export function ensureCustomerTables() {
          dev TEXT NOT NULL, phone TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (dev, phone));
        ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_id BIGINT;
        ALTER TABLE bot_users ADD COLUMN IF NOT EXISTS phone_verified_at TIMESTAMPTZ;
+       ALTER TABLE bot_users ADD COLUMN IF NOT EXISTS logged_out_at TIMESTAMPTZ;
        CREATE TABLE IF NOT EXISTS customer_addresses (
          id BIGSERIAL PRIMARY KEY, customer_id BIGINT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
          addr TEXT NOT NULL, lat DOUBLE PRECISION, lon DOUBLE PRECISION,

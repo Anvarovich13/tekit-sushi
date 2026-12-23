@@ -101,16 +101,18 @@ export type Cust = { phone: string; name: string | null }
 /* Cookie orqali joriy mijoz (yo'q bo'lsa null). Telefon bir marta
    tasdiqlangandan keyin 180 kun so'ralmaydi. */
 export async function custMe(): Promise<Cust | null> {
-  const r = await fetch(`${API_BASE}/api/me?type=customer`)
+  const r = await fetch(`${API_BASE}/api/me?type=customer`, { cache: 'no-store' })
   if (!r.ok) return null
   const j = await r.json().catch(() => ({} as any))
   return (j?.customer as Cust) || null
 }
 
 /* 9 ta raqam (901234567). {ok, wait, dev_code?} yoki {code} xato bilan throw. */
-/* Web sessiyadan chiqish: mijoz cookie'sini o'chiradi */
+/* Chiqish: web cookie o'chadi, Telegramda serverga belgi yoziladi. Xatoda throw. */
 export async function custLogout(): Promise<void> {
-  try { await fetch(`${API_BASE}/api/me?type=logout`, { method: 'POST' }) } catch {}
+  const headers: Record<string, string> = tgInitData() ? { 'X-Init-Data': tgInitData() } : {}
+  const r = await fetch(`${API_BASE}/api/me?type=logout`, { method: 'POST', headers })
+  if (!r.ok) throw new Error('logout')
 }
 
 /* Mijozning saqlangan manzillari (faqat checkoutda so'raladi va saqlanadi) */

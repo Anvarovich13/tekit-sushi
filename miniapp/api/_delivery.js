@@ -190,7 +190,8 @@ export async function createDelivery(order) {
       const { branch, dest } = await orderPoint(order.id);
       const params = {
         crew_group_id: crewGroupId(),
-        phone: String(order.phone || '').replace(/[^\d+]/g, ''),
+        /* Faqat raqamlar: TM "+" belgisini rad etadi (code 9, name: phone; jonli sinov 2026-12-23) */
+        phone: String(order.phone || '').replace(/\D/g, '').replace(/^(\d{9})$/, '998$1'),
         addresses: [
           { address: branch.address, lat: branch.lat, lon: branch.lon },
           { address: order.address || '', ...(dest ? { lat: dest.lat, lon: dest.lon } : {}) },

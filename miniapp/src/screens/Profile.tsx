@@ -2,10 +2,10 @@ import React from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore, type Branch } from '../lib/store'
 import LoginModal from '../components/LoginModal'
-import { custLogout } from '../lib/api'
 import { TGA, haptic } from '../lib/tg'
 import { fmt } from '../lib/money'
 import { MapLinksModal } from '../components/Fulfillment'
+import { IcLogout, LogoutSheet } from '../components/Logout'
 import { TopBar, IcPin, Sheet, IcTruck, IcInfo, IcMail, IcLock, IcChevR, ThemeToggle, FlagOf, LangSheet, IcMoon } from '../components/ui'
 import { LANGS } from '../lib/i18n'
 import MapPicker from '../components/MapPicker'
@@ -18,7 +18,7 @@ const ROW_ICON: Record<string, React.ReactNode> = {
 }
 
 export default function Profile({ variant = 'page' }: { variant?: 'page' | 'panel' }) {
-  const { t, lang, setLang, role, user, openOb, ff, cust, setCust, saveUser, showToast, coins, setCoins, coinCfg, deliveryCfg } = useStore()
+  const { t, lang, setLang, role, user, openOb, ff, cust, setCust, saveUser, showToast, coins, logout, coinCfg, deliveryCfg } = useStore()
   const kindLabel = (k: string) => (t as any)['coinsKind_' + k] || k
   /* Coin progressi: 20 000 coin chegarasiga (bepul yetkazib berish progressi uslubida) */
   const pct = coins ? Math.min(1, Math.max(0, coins.balance) / 20000) : 0
@@ -94,6 +94,7 @@ export default function Profile({ variant = 'page' }: { variant?: 'page' | 'pane
   /* Webda profilga kirish: telefon SMS kod bilan tasdiqlanadi.
      Telegramda shaxs initData bilan tasdiqlangan — onboarding yetarli. */
   const [otpOpen, setOtpOpen] = React.useState(false)
+  const [outOpen, setOutOpen] = React.useState(false)
   /* Til va mavzu: mobil headerdan profilga ko'chirildi (ega qarori 2026-12-08) */
   const [langOpen, setLangOpen] = React.useState(false)
   /* Yetkazib berish manzili qatorini bosganda xarita ochiladi */
@@ -185,12 +186,12 @@ export default function Profile({ variant = 'page' }: { variant?: 'page' | 'pane
         </div>
         <LangSheet open={langOpen} onClose={() => setLangOpen(false)} />
 
-        {cust && !inTg && (
+        {(cust || user) && (
           <button
-            onClick={async () => { await custLogout(); setCust(null); setCoins(null); haptic('light') }}
+            onClick={() => { haptic('light'); setOutOpen(true) }}
             className="mt-3 w-full bg-[var(--panel)] border border-navy-line rounded-[18px] px-4 py-3.5 flex items-center gap-3.5 active:bg-navy-soft transition-colors"
           >
-            <span className="text-[var(--mut2)]"><IcLock s={21} /></span>
+            <span className="text-[var(--mut2)]"><IcLogout s={21} /></span>
             <span className="text-[14.5px] font-bold flex-1 text-left text-red-600">{t.logout}</span>
           </button>
         )}
@@ -214,6 +215,7 @@ export default function Profile({ variant = 'page' }: { variant?: 'page' | 'pane
       <Sheet open={!!sheet} onClose={() => setSheet(null)} title={sheet ? titles[sheet] : ''}>
         {sheetBody()}
       </Sheet>
+      <LogoutSheet open={outOpen} onClose={() => setOutOpen(false)} note={t.logoutNote} run={logout} onDone={() => showToast(t.logoutDone)} />
       <MapLinksModal branch={mapFor} onClose={() => setMapFor(null)} />
 
       {/* Manzilni xaritadan o'zgartirish: saqlanganda profilga yoziladi */}

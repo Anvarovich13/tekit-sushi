@@ -138,6 +138,8 @@ CREATE TABLE IF NOT EXISTS otp_codes (
 
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_id BIGINT;
 ALTER TABLE bot_users ADD COLUMN IF NOT EXISTS phone_verified_at TIMESTAMPTZ;
+-- Ilovada "Chiqish" bosilgan vaqt; SMS kod bilan qayta kirilganda NULL
+ALTER TABLE bot_users ADD COLUMN IF NOT EXISTS logged_out_at TIMESTAMPTZ;
 
 -- ============ coinlar va fikr-mulohaza (005 migration bilan bir xil) ============
 -- Coin = buyurtma summasining 1,5% (1 coin = 1 so'm), faqat 'done' buyurtmaga.

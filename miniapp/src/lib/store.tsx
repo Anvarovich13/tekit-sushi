@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState, useCall
 import { T, type Lang, type Trans } from './i18n'
 export type { Lang } from './i18n'
 import { tgUser, haptic, TGA, resolveTheme, applyTheme, onSystemThemeChange, type ThemeMode } from './tg'
-import { custMe, type Cust } from './api'
+import { custLogout, custMe, type Cust } from './api'
 
 export type ModOption = { id: string; name: string; price: number; iiko_id?: string | null; default?: boolean }
 export type ModGroup = { id: string; title: string; min: number; max: number; options: ModOption[] }
@@ -126,7 +126,7 @@ export type Store = {
   ordersActiveCount: number
   favs: string[]; toggleFav: (id: string) => void
   toast: string | null; showToast: (s: string) => void
-  myOrders: MyOrder[]; saveMyOrder: (o: MyOrder) => void
+  myOrders: MyOrder[]; saveMyOrder: (o: MyOrder) => void; logout: () => Promise<boolean>
   menuLoading: boolean
   netLost: boolean
   menuRetrying: boolean
@@ -214,6 +214,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [coins, setCoins] = useState<CoinsState | null>(null)
   useEffect(() => { let dead = false; custMe().then(c => { if (!dead) setCust(c) }).catch(() => {}); return () => { dead = true } }, [])
   const [ob, setOb] = useState(false)
+  /* Telegramda chiqqan mijoz: qayta kirguncha buyurtmalari ko'rsatilmaydi */
+  const outRef = React.useRef(false)
   /* Tema holati kontekstdan chiqarildi (tg.ts moduli). Sabab: theme
      kontekst qiymatida turganda har almashtirish butun daraxtni qayta
      render qilardi — bu qotishning asosiy sababi. */
@@ -305,6 +307,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Init-Data': TGA.initData },
           body: JSON.stringify({ name: merged.name || '', phone: merged.phone || '', addr: merged.addr || '', lat: merged.lat ?? null, lon: merged.lon ?? null }),
+        }).then(() => {
+          if (outRef.current && merged.phone) { outRef.current = false; refreshOrders(); refreshCoins() }
         }).catch(() => {})
       } else {
         localStorage.setItem('tk-guest', JSON.stringify(merged))
@@ -340,9 +344,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const refreshOrders = useCallback(() => {
     const u = tgUser()
-    if (!u) { setOrdersLoaded(true); return }
+    if (!u || outRef.current) { setOrdersLoaded(true); return }
     fetch('/api/orders', { headers: { 'X-Init-Data': TGA?.initData || '' } }).then(r => r.ok ? r.json() : null).then(j => {
-      if (!j || !j.orders) return
+      if (!j || !j.orders || outRef.current) return
       const mapped: MyOrder[] = (j.orders as any[]).map(o => ({
         oid: o.id, at: o.created_at, status: o.status || 'new',
         items: typeof o.items === 'string' ? JSON.parse(o.items) : (o.items || []),
@@ -368,6 +372,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setOrdersLoaded(true)
     }).catch(() => setOrdersLoaded(true))
   }, [])
+  /* Chiqish: avval server, keyin shu qurilmadagi BARCHA shaxsiy ma'lumot.
+     Avval faqat cookie o'chardi, 'tk-guest' nusxasi esa qolardi va mijoz
+     kirgandek ko'rinaverardi. Server javob bermasa hech narsa o'zgarmaydi. */
+  const logout = useCallback(async () => {
+    try { await custLogout() } catch { return false }
+    try { localStorage.removeItem('tk-guest') } catch {}
+    outRef.current = !!(TGA?.initData && tgUser())
+    setCust(null); setUser(null); setCoins(null); setMyOrders([])
+    return true
+  }, [])
   const openOb = useCallback(() => setOb(true), [])
   const closeOb = useCallback(() => setOb(false), [])
   const closeP = useCallback(() => setSheetP(null), [])
@@ -388,6 +402,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         .then(r => r.ok ? r.json() : null).then((j: any) => {
           if (dead) return
           setRole(j?.role || null); setRoleReady(true); setUserChecked(true)
+          if (j?.logged_out) { outRef.current = true; setMyOrders([]) }
           if (j?.ok && j.exists && j.user) {
             const u = tgUser()
             setUser({ tg_id: u?.id, name: j.user.name || u?.first_name || '', phone: j.user.phone || '', addr: j.user.addr || '', lat: j.user.lat ?? undefined, lon: j.user.lon ?? undefined })
@@ -522,7 +537,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const count = Object.values(cartMap).reduce<number>((s, v) => s + (typeof v === 'number' ? v : v.q), 0)
     const sum = lines.reduce((s, l) => s + l.q * (l.price + (l.modsPrice || 0)), 0)
     const ordersActiveCount = myOrders.filter(o => ['new', 'confirmed', 'cooking', 'delivering'].includes(o.status)).length
-  return { lang, setLang, t: T[lang] as Trans, products, cats, cart: lines, cartCount: count, cartSum: sum, add, setQty, clearCart, favs, toggleFav, toast, showToast, myOrders, ordersActiveCount, saveMyOrder, refreshOrders, sheetP, openP, closeP, role, roleReady, user, saveUser, ob, openOb, closeOb, mode, setMode, pickup, setPickup, deliveryCfg, coinCfg, ff, menuLoading, ordersLoaded, userChecked, netLost, menuRetrying, retryMenu, cust, setCust, coins, setCoins, refreshCoins, markRated }
+  return { lang, setLang, t: T[lang] as Trans, products, cats, cart: lines, cartCount: count, cartSum: sum, add, setQty, clearCart, favs, toggleFav, toast, showToast, myOrders, ordersActiveCount, saveMyOrder, refreshOrders, sheetP, openP, closeP, role, roleReady, user, saveUser, ob, openOb, closeOb, mode, setMode, pickup, setPickup, deliveryCfg, coinCfg, ff, menuLoading, ordersLoaded, userChecked, netLost, menuRetrying, retryMenu, cust, setCust, coins, setCoins, refreshCoins, markRated, logout }
   }, [lang, cartMap, favs, toast, myOrders, sheetP, role, roleReady, products, cats, user, ob, setLang, add, setQty, clearCart, toggleFav, showToast, saveMyOrder, refreshOrders, openP, closeP, saveUser, openOb, closeOb, mode, setMode, pickup, setPickup, deliveryCfg, coinCfg, ff, menuLoading, ordersLoaded, userChecked, netLost, menuRetrying, retryMenu, cust, coins, refreshCoins, markRated])
 
   const navValue = useMemo<NavState>(() => ({ navOpen, setNavOpen }), [navOpen, setNavOpen])

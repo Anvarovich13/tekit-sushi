@@ -6,7 +6,7 @@
    (bepul yetkazish 200 000, coin: 1,5% yig'im, 20 000 qulf, 500 000 maks). */
 import React from 'react'
 import { useStore } from '../../lib/store'
-import { AdminTopBar, useAdmin } from './common'
+import { AdminLogout, AdminTopBar, useAdmin } from './common'
 
 export default function AdminSettings() {
   const { t } = useStore()
@@ -16,6 +16,9 @@ export default function AdminSettings() {
       <EditSection title="aFulTitle" hint="aFulHint" keys={FF_KEYS} />
       <EditSection title="aCoinTitle" hint="aCoinSetHint" keys={COIN_KEYS} />
       <PaymentSection />
+      <div className="px-4 mt-3 adm:hidden">
+        <AdminLogout className="bg-[var(--panel)] border border-navy-line rounded-[20px] px-4 py-4" />
+      </div>
     </div>
   )
 }

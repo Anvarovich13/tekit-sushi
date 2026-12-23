@@ -168,6 +168,17 @@ async function handleCustomer(req, res, type) {
   }
 
   if (type === 'logout') {
+    if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'method' });
+    /* Telegramda shaxs initData'dan keladi, cookie'ni o'chirish yetarli emas:
+       chiqqanlik belgisi yoziladi. Profil, coinlar va buyurtmalar o'chirilmaydi,
+       qayta kirilganda (SMS kod) hammasi qaytadi. */
+    const tg = tgUserFrom(req);
+    if (tg?.id) {
+      try {
+        if (!(await ensureCustomerTables())) return res.status(503).json({ ok: false, error: 'db_unavailable' });
+        await getPool().query('UPDATE bot_users SET logged_out_at = now() WHERE tg_id = $1', [tg.id]);
+      } catch (e) { console.error('tg logout', e?.message); return res.status(500).json({ ok: false, error: 'server' }); }
+    }
     res.setHeader('Set-Cookie', custClearHeader());
     return res.status(200).json({ ok: true });
   }
@@ -192,7 +203,7 @@ async function handleCustomer(req, res, type) {
       const row = (await getPool().query('SELECT name, tg_id FROM customers WHERE phone = $1', [phone])).rows[0];
       known = !!row;
       const tg = tgUserFrom(req);
-      if (row && (readCust(req)?.phone === phone || (tg?.id && String(row.tg_id || '') === String(tg.id)))) {
+      if (row && (readCust(req)?.phone === phone || (tg?.id && String(row.tg_id || '') === String(tg.id) && !(await isLoggedOut(tg.id))))) {
         res.setHeader('Set-Cookie', custCookieHeader(makeCustToken(phone)));
         await getPool().query('UPDATE customers SET last_seen_at = now() WHERE phone = $1', [phone]);
         return res.status(200).json({ ok: true, verified: true, customer: { phone, name: row.name || null } });
@@ -297,7 +308,7 @@ async function handleCustomer(req, res, type) {
         );
         if (u?.id) {
           await p.query(
-            `UPDATE bot_users SET phone = $2, phone_verified_at = now() WHERE tg_id = $1`,
+            `UPDATE bot_users SET phone = $2, phone_verified_at = now(), logged_out_at = NULL WHERE tg_id = $1`,
             [u.id, phone]
           ).catch(e => console.error('bot_users phone', e?.message));
         }
@@ -376,6 +387,12 @@ async function handleAddresses(req, res) {
   }
 }
 
+/* Telegram foydalanuvchisi ilovada "Chiqish"ni bosganmi (qayta kirguncha) */
+async function isLoggedOut(tgId) {
+  const r = await getPool().query('SELECT logged_out_at FROM bot_users WHERE tg_id = $1', [tgId]);
+  return !!r.rows[0]?.logged_out_at;
+}
+
 export default async (req, res) => {
   cors(res, 'GET, POST, OPTIONS');
   if (req.method === 'OPTIONS') return res.status(204).end();
@@ -395,7 +412,7 @@ export default async (req, res) => {
   const p = getPool();
   if (!p) return res.status(503).json({ ok: false });
   try {
-    await p.query('ALTER TABLE bot_users ADD COLUMN IF NOT EXISTS role text, ADD COLUMN IF NOT EXISTS addr text, ADD COLUMN IF NOT EXISTS lat double precision, ADD COLUMN IF NOT EXISTS lon double precision');
+    await p.query('ALTER TABLE bot_users ADD COLUMN IF NOT EXISTS role text, ADD COLUMN IF NOT EXISTS addr text, ADD COLUMN IF NOT EXISTS lat double precision, ADD COLUMN IF NOT EXISTS lon double precision, ADD COLUMN IF NOT EXISTS logged_out_at timestamptz');
     if (req.method === 'POST') {
       const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
       const name = String(b.name || '').trim().slice(0, 80) || (u.first_name || '');
@@ -418,8 +435,9 @@ export default async (req, res) => {
       return res.status(200).json({ ok: true });
     }
     /* GET: bot_users dan profil; bo'liq maydonlar oxirgi buyurtmadan to'ldiriladi */
-    const r = await p.query('SELECT role, name, phone, addr, lat, lon FROM bot_users WHERE tg_id=$1', [id]);
+    const r = await p.query('SELECT role, name, phone, addr, lat, lon, logged_out_at FROM bot_users WHERE tg_id=$1', [id]);
     const row = r.rows[0] || null;
+    if (row?.logged_out_at) return res.status(200).json({ ok: true, exists: false, logged_out: true, role: row.role || null, user: null, coins: null });
     let name = row?.name || u.first_name || '';
     let phone = row?.phone || '';
     let addr = row?.addr || '';

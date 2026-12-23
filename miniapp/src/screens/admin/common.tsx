@@ -6,7 +6,8 @@ import { tgUser, haptic, hasNativeBack } from '../../lib/tg'
 import { setPageBack, goBackOr } from '../../lib/backstack'
 import { adminSession } from '../../lib/api'
 import { adminKeyGet, adminKeySet, adminKeyClear, adminOkGet, adminOkSet, adminDataGet, adminDataSet, migrateLegacyAdminStorage } from '../../lib/adminkey'
-import { authHeaders, tgOAuthStart, tgOAuthConfigured, tgOAuthFinish, tgOAuthStartUser, tgOAuthFinishUser, startSessionWatch } from '../../lib/admin'
+import { adminLogout, authHeaders, tgOAuthStart, tgOAuthConfigured, tgOAuthFinish, tgOAuthStartUser, tgOAuthFinishUser, startSessionWatch } from '../../lib/admin'
+import { IcLogout, LogoutSheet } from '../../components/Logout'
 import { tgWidgetLogin } from '../../lib/api'
 import { ThemeToggle } from '../../components/ui'
 
@@ -372,6 +373,25 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   )
 }
 
+/* Chiqish tugmasi: kompyuterda yon menyu pastida, telefonda Sozlamalar oxirida.
+   Telegram ichida admin roli Telegram hisobidan aniqlanadi, u yerda chiqish
+   ma'nosiz (darhol qayta kiradi), shuning uchun ko'rsatilmaydi. */
+export function AdminLogout({ className = '' }: { className?: string }) {
+  const { t } = useStore()
+  const a = useAdmin()
+  const [open, setOpen] = React.useState(false)
+  if (a.roleOk) return null
+  return (
+    <>
+      <button onClick={() => { haptic(); setOpen(true) }}
+        className={`press focus-ring w-full flex items-center gap-3 text-left text-[13.5px] font-bold text-red-600 ${className}`}>
+        <IcLogout s={19} />{t.logout}
+      </button>
+      <LogoutSheet open={open} onClose={() => setOpen(false)} run={adminLogout} onDone={() => window.location.reload()} />
+    </>
+  )
+}
+
 function AdminSidebar() {
   const nav = useNavigate()
   const loc = useLocation()
@@ -404,7 +424,7 @@ function AdminSidebar() {
         </div>
         <ThemeToggle />
       </div>
-      <nav className="flex-1 px-3 space-y-1">
+      <nav className="flex-1 min-h-0 overflow-y-auto px-3 space-y-1">
         {items.map(it => {
           const act = on(it.to)
           return (
@@ -419,6 +439,7 @@ function AdminSidebar() {
           )
         })}
       </nav>
+      <div className="px-3 pt-2 border-t border-navy-line shrink-0"><AdminLogout className="px-3.5 py-3 rounded-2xl hover:bg-navy-soft" /></div>
       <div className="px-5 py-4 text-[10.5px] font-bold text-[var(--ink3)]">Tekit Sushi · v1.0</div>
     </aside>
   )
