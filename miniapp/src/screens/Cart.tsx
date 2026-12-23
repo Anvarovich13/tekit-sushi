@@ -276,11 +276,17 @@ export default function Cart({ variant = 'page', onCheckout }: { variant?: 'page
                   <span>{t.delivery}</span>
                   <span className={deliveryCfg?.fee > 0 ? 'text-[var(--ink)] font-bold' : 'text-emerald-600 font-bold'}>{fee > 0 ? `${fmt(fee)} UZS` : t.free}</span>
                 </div>
-                {/* Bepul yetkazib berish progressi (GiftProgress bilan bir uslub) */}
+              </>
+            )}
+            {mode !== 'pickup' && (
+              <>
+                {/* Bepul yetkazib berish progressi (GiftProgress bilan bir uslub).
+                    Yetkazish turi hali tanlanmagan bo'lsa ham ko'rinadi; faqat olib
+                    ketishda kerak emas. */}
                 <div className="mt-3">
-                  <div className="flex justify-between items-baseline text-[11.5px] font-bold">
-                    <span style={{ color: fdDone ? 'var(--promo-deep)' : 'var(--mut2)' }}>{fdDone ? t.fdDone : t.fdLeft.replace('{x}', fmt(left))}</span>
-                    <span className="text-[var(--mut2)]">{fmt(threshold)} UZS</span>
+                  <div className="flex justify-between items-baseline gap-3 text-[11.5px] font-bold">
+                    <span style={{ color: fdDone ? 'var(--promo-deep)' : 'var(--mut2)' }}>{fdDone ? t.fdDone : `${t.fdLeft.replace('{x}', fmt(left))} ${t.fdTo}`}</span>
+                    <span className="text-[var(--mut2)] whitespace-nowrap">{fmt(threshold)} UZS</span>
                   </div>
                   <div className="mt-1.5 h-[5px] rounded-full bg-navy-line overflow-hidden">
                     <div className="h-full rounded-full motion-safe:transition-[width] duration-500"

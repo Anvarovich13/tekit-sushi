@@ -1831,9 +1831,10 @@ export function GiftProgress() {
   return (
     <>
       <div className="floating-quick relative shrink-0 group">
-        {/* Desktopda hover izohi: faqat opacity/transform, layout siljinmaydi.
+        {/* Desktop izohi: savatda narsa bo'lsa doim ko'rinadi (qancha qolgani),
+            bo'sh savatda esa hoverda. Faqat opacity/transform, layout siljinmaydi.
             Ranglar hammasi semantik tokenlardan — ikkala temada o'qiladi. */}
-        <div className="hidden lg:block absolute right-full top-1/2 -translate-y-1/2 mr-2.5 opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 motion-safe:transition-[opacity,transform] duration-300 pointer-events-none">
+        <div className={`hidden lg:block absolute right-full top-1/2 -translate-y-1/2 mr-2.5 ${cartSum > 0 ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0'} motion-safe:transition-[opacity,transform] duration-300 pointer-events-none`}>
           <div className="rounded-2xl bg-[var(--sheet)] border border-[var(--line2)] shadow-[0_14px_30px_-12px_rgba(0,0,0,.45)] px-4 py-2.5">
             <div className="text-[13px] font-extrabold text-[var(--ink)] whitespace-nowrap">{done ? t.fdDone : t.fdLeft.replace('{x}', fmt(left))}</div>
             <div className="text-[11px] font-semibold text-[var(--mut2)] whitespace-nowrap mt-0.5">{done ? t.fdDoneSub.replace('{x}', fmt(threshold)) : t.fdTo}</div>
