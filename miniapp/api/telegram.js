@@ -130,8 +130,11 @@ const api = async (method, body) => {
     const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}),
     });
-    return await r.json().catch(() => null);
-  } catch { return null; }
+    const j = await r.json().catch(() => null);
+    /* Kutilgan holatlar (bloklangan bot, eskirgan tugma, o'chirilgan xabar) xato emas */
+    if (j && !j.ok && j.error_code !== 403 && !/not modified|not found|query is too old|can't be (deleted|edited)/i.test(j.description || '')) console.error('telegram api', method, j.description);
+    return j;
+  } catch (e) { console.error('telegram api', method, e?.message); return null; }
 };
 
 const getUser = async (id) => {

@@ -7,6 +7,9 @@ import { StoreProvider } from './lib/store'
 import { initTelegram } from './lib/tg'
 import { tgOAuthFinishUser } from './lib/admin'
 import './index.css'
+import { initReport } from './lib/report'
+
+initReport()
 
 initTelegram()
 // Admin Telegram OAuth qaytishi: code boshqa sahifaga (masalan '/') tushsa,

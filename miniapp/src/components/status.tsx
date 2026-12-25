@@ -1,3 +1,4 @@
+import { reportError } from '../lib/report'
 import React from 'react'
 import { useStore } from '../lib/store'
 
@@ -154,7 +155,7 @@ function ErrorPage({ err }: { err: Error | null }) {
 export class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { err: Error | null }> {
   state = { err: null as Error | null }
   static getDerivedStateFromError(err: Error) { return { err } }
-  componentDidCatch() { /* xato brauzer konsolida to'liq ko'rinadi */ }
+  componentDidCatch(e: Error) { reportError(e, 'Ekran ochilmadi') }
   render() { return this.state.err ? <ErrorPage err={this.state.err} /> : this.props.children }
 }
 

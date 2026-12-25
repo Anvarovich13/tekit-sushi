@@ -20,11 +20,16 @@ import { getPool } from '../api/_db.js';
 import { createDelivery, addrNoteFrom, saveTaxiError } from '../api/_delivery.js';
 import { checkIikoOrders } from '../api/_iiko.js';
 import { syncOrderGroup } from '../api/_order_group.js';
+import { installAlerts, alertRequests, reportClient } from '../api/_alerts.js';
+import { rateLimit, rateLimitKey } from '../api/_verify.js';
 import { pollDeliveryStates, noDriverWatchdog } from '../api/_delivery_poll.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const apiDir = path.join(__dirname, '..', 'api');
 const distDir = path.join(__dirname, '..', 'dist');
+
+// Barcha xatolar muammolar guruhiga (api/_alerts.js)
+installAlerts();
 
 const app = express();
 app.disable('x-powered-by');
@@ -58,6 +63,7 @@ app.use((req, res, next) => {
 
 // Vercel JSON tanani o'zi parse qiladi — shu yerda ham xuddi shunday
 app.use(express.json({ limit: '2mb' }));
+app.use(alertRequests);
 
 // api/*.js dagi barcha handlerlar (faqat _ bilan boshlanmaganlari)
 const handlers = {};
@@ -100,6 +106,13 @@ app.all('/api/auth', (req, res) => {
 app.all('/api/iiko-status', (req, res) => {
   setQuery(req, { type: 'iiko-status' });
   return call('admin', req, res, '/api/admin?type=iiko-status');
+});
+// Mijoz ekranidagi xatolar: bitta IP 10 daqiqada 10 ta, jami soatiga 100 ta
+app.post('/api/client-error', async (req, res) => {
+  res.status(204).end();
+  try {
+    if (await rateLimit(req, 'client-error', 10, 10 * 60e3) && await rateLimitKey('client-error:all', 100, 3600e3)) reportClient(req.body);
+  } catch {}
 });
 app.all('/api/:name', (req, res) => {
   const name = String(req.params.name);
